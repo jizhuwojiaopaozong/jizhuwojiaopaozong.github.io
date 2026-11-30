@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#222" media="(prefers-color-scheme: dark)"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"jizhuwojiaopaozong.github.io","root":"/","images":"/images","scheme":"Gemini","darkmode":true,"version":"8.29.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":false,"style":null},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":true,"color":"#222","save":"auto"},"mediumzoom":true,"pangu":true,"comments":{"style":"tabs","active":null,"storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="从小红书笔记出发，结合 Dream-RSI 架构图，深度解析 AI Agent 如何通过&quot;做梦式&quot;策略改进实现自我进化，以及 Harness 从&quot;管束 AI&quot;到&quot;挖掘 AI 推理能力&quot;的范式转变">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Dream-RSI 架构深度解析：AI Agent 的&quot;做梦式&quot;自我进化">
+<meta property="og:url" content="https://jizhuwojiaopaozong.github.io/2026/11/30/dream-rsi-architecture-deep-dive/index.html">
+<meta property="og:site_name" content="Gao HongYe">
+<meta property="og:description" content="从小红书笔记出发，结合 Dream-RSI 架构图，深度解析 AI Agent 如何通过&quot;做梦式&quot;策略改进实现自我进化，以及 Harness 从&quot;管束 AI&quot;到&quot;挖掘 AI 推理能力&quot;的范式转变">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-11-30T11:10:00.000Z">
+<meta property="article:modified_time" content="2026-11-30T11:12:09.715Z">
+<meta property="article:author" content="高鸿烨">
+<meta property="article:tag" content="Dream-RSI">
+<meta property="article:tag" content="AI Agent">
+<meta property="article:tag" content="Harness">
+<meta property="article:tag" content="树状搜索">
+<meta property="article:tag" content="自我进化">
+<meta property="article:tag" content="强化学习">
+<meta name="twitter:card" content="summary">
+
+
+<link rel="canonical" href="https://jizhuwojiaopaozong.github.io/2026/11/30/dream-rsi-architecture-deep-dive/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://jizhuwojiaopaozong.github.io/2026/11/30/dream-rsi-architecture-deep-dive/","path":"2026/11/30/dream-rsi-architecture-deep-dive/","title":"Dream-RSI 架构深度解析：AI Agent 的\"做梦式\"自我进化"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>Dream-RSI 架构深度解析：AI Agent 的"做梦式"自我进化 | Gao HongYe</title>
+  
+
+
+
+
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/next-theme-pjax/0.6.0/pjax.min.js" integrity="sha256-vxLn1tSKWD4dqbMRyv940UYw4sXgMtYcK6reefzZrao=" crossorigin="anonymous" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/medium-zoom/1.1.0/medium-zoom.min.js" integrity="sha256-ZgMyDAIYDYGxbcpJcfUnYwNevG/xi9OHKaR/8GK+jWc=" crossorigin="anonymous" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pangu/7.2.1/pangu.umd.js" integrity="sha256-kRsxecBnwG6mULFPe2E6UKnNm8XfDOuDwCOprjLZuX8=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script><script src="/js/bookmark.js" defer></script><script src="/js/pjax.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+  <script class="next-config" data-name="mermaid" type="application/json">{"enable":true,"theme":{"light":"default","dark":"dark"},"js":{"url":"/vendor/mermaid/mermaid.min.js"}}</script>
+  <script src="/js/third-party/tags/mermaid.js" defer></script>
+
+
+
+
+
+  
+  <script data-pjax async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+  
+
+  <script class="next-config" data-name="enableMath" type="application/json">false</script><script class="next-config" data-name="mathjax" type="application/json">{"enable":true,"tags":"none","display_overflow":"scroll","js":{"url":"/vendor/mathjax/es5/tex-mml-chtml.js"},"font_path":"/vendor/mathjax/es5/output/chtml/fonts/woff-v2/"}</script>
+<script src="/js/third-party/math/mathjax.js" defer></script>
+
+
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">Gao HongYe</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">ghy Blogs</p>
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%9B%AE%E5%BD%95"><span class="nav-text">目录</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#1-%E7%AC%94%E8%AE%B0%E5%8E%9F%E6%96%87%E4%B8%8E%E8%83%8C%E6%99%AF"><span class="nav-text">1. 笔记原文与背景</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#2-Dream-RSI-%E4%B8%89%E9%98%B6%E6%AE%B5%E9%97%AD%E7%8E%AF"><span class="nav-text">2. Dream-RSI 三阶段闭环</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#3-%E9%98%B6%E6%AE%B5%E2%91%A0-Online-Explore%EF%BC%9A%E5%9C%A8%E7%BA%BF%E6%8E%A2%E7%B4%A2%E4%B8%8E%E5%8F%91%E7%8E%B0%E6%A0%91"><span class="nav-text">3. 阶段① Online Explore：在线探索与发现树</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#4-%E9%98%B6%E6%AE%B5%E2%91%A1-Construct-Replay-Simulator%EF%BC%9A%E6%9E%84%E5%BB%BA%E9%87%8D%E6%94%BE%E6%A8%A1%E6%8B%9F%E5%99%A8"><span class="nav-text">4. 阶段② Construct Replay Simulator：构建重放模拟器</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#5-%E9%98%B6%E6%AE%B5%E2%91%A2-Dreaming-based-Policy-Improvement%EF%BC%9A%E5%81%9A%E6%A2%A6%E5%BC%8F%E7%AD%96%E7%95%A5%E6%94%B9%E8%BF%9B"><span class="nav-text">5. 阶段③ Dreaming-based Policy Improvement：做梦式策略改进</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#6-Dreaming-%E5%86%85%E9%83%A8%E6%9C%BA%E5%88%B6%EF%BC%9APropose-Evaluate-Feedback-%E5%BE%AA%E7%8E%AF"><span class="nav-text">6. Dreaming 内部机制：Propose-Evaluate-Feedback 循环</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#7-%E7%AC%94%E8%AE%B0%E4%B8%AD%E2%80%9D%E9%9A%BE%E7%82%B9%E2%80%9D%E7%9A%84%E5%9B%BE%E8%A7%A3%EF%BC%9A%E6%8A%BD%E8%B1%A1%E2%80%9D%E5%90%8C%E7%B1%BB%E2%80%9D%E9%97%AE%E9%A2%98"><span class="nav-text">7. 笔记中”难点”的图解：抽象”同类”问题</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#8-%E4%BD%9C%E8%80%85%E7%9A%84%E6%A0%B8%E5%BF%83%E6%B4%9E%E5%AF%9F%EF%BC%9A%E4%BB%8E%E2%80%9D%E7%AE%A1%E6%9D%9F%E2%80%9D%E5%88%B0%E2%80%9D%E6%8C%96%E6%8E%98%E2%80%9D%E7%9A%84%E8%8C%83%E5%BC%8F%E8%BD%AC%E5%8F%98"><span class="nav-text">8. 作者的核心洞察：从”管束”到”挖掘”的范式转变</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E4%BC%A0%E7%BB%9F-Harness-vs-Dream-RSI-%E5%BC%8F-Harness"><span class="nav-text">传统 Harness vs Dream-RSI 式 Harness</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E4%B8%A4%E4%B8%AA%E9%98%B6%E6%AE%B5%E7%9A%84%E5%AF%B9%E6%AF%94"><span class="nav-text">两个阶段的对比</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E2%80%9C%E8%BF%9B%E5%8C%96%E9%97%AD%E7%8E%AF%E2%80%9D%E7%9A%84%E5%85%B7%E4%BD%93%E5%90%AB%E4%B9%89"><span class="nav-text">“进化闭环”的具体含义</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E2%80%9C%E6%8C%96%E6%8E%98-95-%E6%8E%A8%E7%90%86%E8%83%BD%E5%8A%9B%E2%80%9D%E7%9A%84%E5%AE%9E%E7%8E%B0%E8%B7%AF%E5%BE%84"><span class="nav-text">“挖掘 95% 推理能力”的实现路径</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#9-%E6%8A%80%E6%9C%AF%E8%84%89%E7%BB%9C%E5%85%B3%E8%81%94"><span class="nav-text">9. 技术脉络关联</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E4%B8%8E%E5%BD%93%E5%89%8D-AI-Agent-%E7%94%9F%E6%80%81%E7%9A%84%E5%85%B3%E8%81%94"><span class="nav-text">与当前 AI Agent 生态的关联</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%9C%AC%E8%AE%B2%E7%9F%A5%E8%AF%86%E5%9C%B0%E5%9B%BE"><span class="nav-text">本讲知识地图</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%9C%AC%E8%AE%B2%E5%B0%8F%E7%BB%93"><span class="nav-text">本讲小结</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%A6%82%E5%BF%B5%E5%8D%A1%E7%89%87"><span class="nav-text">概念卡片</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#Discovery-Tree%EF%BC%88%E5%8F%91%E7%8E%B0%E6%A0%91%EF%BC%89"><span class="nav-text">Discovery Tree（发现树）</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#Replay-Simulator%EF%BC%88%E9%87%8D%E6%94%BE%E6%A8%A1%E6%8B%9F%E5%99%A8%EF%BC%89"><span class="nav-text">Replay Simulator（重放模拟器）</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#Simulator-Pool%EF%BC%88%E6%A8%A1%E6%8B%9F%E5%99%A8%E6%B1%A0%EF%BC%89"><span class="nav-text">Simulator Pool（模拟器池）</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#Dreaming-%E5%BE%AA%E7%8E%AF"><span class="nav-text">Dreaming 循环</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#Scaling-curve%EF%BC%88%E6%89%A9%E5%B1%95%E6%9B%B2%E7%BA%BF%EF%BC%89"><span class="nav-text">Scaling curve（扩展曲线）</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E8%BF%9B%E5%8C%96%E9%97%AD%E7%8E%AF"><span class="nav-text">进化闭环</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#Skill-%E8%8C%83%E5%BC%8F"><span class="nav-text">Skill 范式</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#Harness"><span class="nav-text">Harness</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E8%87%AA%E6%B5%8B%E9%A2%98%EF%BC%88%E9%9D%A2%E8%AF%95%E9%80%9F%E7%AD%94%EF%BC%89"><span class="nav-text">自测题（面试速答）</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%8F%82%E8%80%83%E8%B5%84%E6%96%99"><span class="nav-text">参考资料</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="高鸿烨"
+      src="/images/avatar.jpg">
+  <p class="site-author-name" itemprop="name">高鸿烨</p>
+  <div class="site-description" itemprop="description">Gao HongYe 的个人博客</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">9</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">5</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">19</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/jizhuwojiaopaozong" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;jizhuwojiaopaozong" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:m15944834309@163.com" title="E-Mail → mailto:m15944834309@163.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+    <div class="sidebar-inner sidebar-blogroll">
+      <div class="links-of-blogroll animated">
+        <div class="links-of-blogroll-title"><i class="fa fa-globe fa-fw"></i>
+          链接
+        </div>
+        <ul class="links-of-blogroll-list">
+            <li class="links-of-blogroll-item">
+              <a href="https://github.com/jizhuwojiaopaozong" title="https:&#x2F;&#x2F;github.com&#x2F;jizhuwojiaopaozong" rel="noopener" target="_blank">Gao HongYe</a>
+            </li>
+            <li class="links-of-blogroll-item">
+              <a href="https://theme-next.js.org/" title="https:&#x2F;&#x2F;theme-next.js.org" rel="noopener" target="_blank">NexT</a>
+            </li>
+        </ul>
+      </div>
+    </div>
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://jizhuwojiaopaozong.github.io/2026/11/30/dream-rsi-architecture-deep-dive/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.jpg">
+      <meta itemprop="name" content="高鸿烨">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="Gao HongYe">
+      <meta itemprop="description" content="Gao HongYe 的个人博客">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="Dream-RSI 架构深度解析：AI Agent 的&quot;做梦式&quot;自我进化 | Gao HongYe">
+      <meta itemprop="description" content="从小红书笔记出发，结合 Dream-RSI 架构图，深度解析 AI Agent 如何通过&quot;做梦式&quot;策略改进实现自我进化，以及 Harness 从&quot;管束 AI&quot;到&quot;挖掘 AI 推理能力&quot;的范式转变">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          Dream-RSI 架构深度解析：AI Agent 的"做梦式"自我进化
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+      
+
+      <time title="创建时间：2026-11-30 19:10:00 / 修改时间：19:12:09" itemprop="dateCreated datePublished" datetime="2026-11-30T19:10:00+08:00">2026-11-30</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/RSI/" itemprop="url" rel="index"><span itemprop="name">RSI</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="far fa-eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+</div>
+
+            <div class="post-description">从小红书笔记出发，结合 Dream-RSI 架构图，深度解析 AI Agent 如何通过"做梦式"策略改进实现自我进化，以及 Harness 从"管束 AI"到"挖掘 AI 推理能力"的范式转变</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><blockquote>
+<p>核心主线：Dream-RSI 让 AI Agent 像人类一样”做梦”来学习——白天积累经验形成树状记忆，晚上在模拟器中反复演练、淘汰差的、强化好的，第二天带着更聪明的策略重新出发。<br>本讲目标：读完你能回答「Dream-RSI 三阶段闭环如何运作」「为什么叫 Dreaming」「Harness 下半场的核心转变是什么」<br>内容来源：小红书笔记《看了 Dream-RSI，和自己的优化思路神似》（作者：Parsty_77）+ Dream-RSI 架构图</p>
+</blockquote>
+<h2 id="目录"><a href="#目录" class="headerlink" title="目录"></a>目录</h2><ul>
+<li><a href="#1-%E7%AC%94%E8%AE%B0%E5%8E%9F%E6%96%87%E4%B8%8E%E8%83%8C%E6%99%AF">1. 笔记原文与背景</a></li>
+<li><a href="#2-dream-rsi-%E4%B8%89%E9%98%B6%E6%AE%B5%E9%97%AD%E7%8E%AF">2. Dream-RSI 三阶段闭环</a></li>
+<li><a href="#3-%E9%98%B6%E6%AE%B5%E2%91%A0-online-explore%E5%9C%A8%E7%BA%BF%E6%8E%A2%E7%B4%A2%E4%B8%8E%E5%8F%91%E7%8E%B0%E6%A0%91">3. 阶段① Online Explore：在线探索与发现树</a></li>
+<li><a href="#4-%E9%98%B6%E6%AE%B5%E2%91%A1-construct-replay-simulator%E6%9E%84%E5%BB%BA%E9%87%8D%E6%94%BE%E6%A8%A1%E6%8B%9F%E5%99%A8">4. 阶段② Construct Replay Simulator：构建重放模拟器</a></li>
+<li><a href="#5-%E9%98%B6%E6%AE%B5%E2%91%A2-dreaming-based-policy-improvement%E5%81%9A%E6%A2%A6%E5%BC%8F%E7%AD%96%E7%95%A5%E6%94%B9%E8%BF%9B">5. 阶段③ Dreaming-based Policy Improvement：做梦式策略改进</a></li>
+<li><a href="#6-dreaming-%E5%86%85%E9%83%A8%E6%9C%BA%E5%88%B6propose-evaluate-feedback-%E5%BE%AA%E7%8E%AF">6. Dreaming 内部机制：Propose-Evaluate-Feedback 循环</a></li>
+<li><a href="#7-%E7%AC%94%E8%AE%B0%E4%B8%AD%E9%9A%BE%E7%82%B9%E7%9A%84%E5%9B%BE%E8%A7%A3%E6%8A%BD%E8%B1%A1%E5%90%8C%E7%B1%BB%E9%97%AE%E9%A2%98">7. 笔记中”难点”的图解：抽象”同类”问题</a></li>
+<li><a href="#8-%E4%BD%9C%E8%80%85%E7%9A%84%E6%A0%B8%E5%BF%83%E6%B4%9E%E5%AF%9F%E4%BB%8E%E7%AE%A1%E6%9D%9F%E5%88%B0%E6%8C%96%E6%8E%98%E7%9A%84%E8%8C%83%E5%BC%8F%E8%BD%AC%E5%8F%98">8. 作者的核心洞察：从”管束”到”挖掘”的范式转变</a></li>
+<li><a href="#9-%E6%8A%80%E6%9C%AF%E8%84%89%E7%BB%9C%E5%85%B3%E8%81%94">9. 技术脉络关联</a></li>
+<li><a href="#%E6%9C%AC%E8%AE%B2%E7%9F%A5%E8%AF%86%E5%9C%B0%E5%9B%BE">本讲知识地图</a></li>
+<li><a href="#%E6%9C%AC%E8%AE%B2%E5%B0%8F%E7%BB%93">本讲小结</a></li>
+<li><a href="#%E6%A6%82%E5%BF%B5%E5%8D%A1%E7%89%87">概念卡片</a></li>
+<li><a href="#%E8%87%AA%E6%B5%8B%E9%A2%98%E9%9D%A2%E8%AF%95%E9%80%9F%E7%AD%94">自测题（面试速答）</a></li>
+</ul>
+<hr>
+<h2 id="1-笔记原文与背景"><a href="#1-笔记原文与背景" class="headerlink" title="1. 笔记原文与背景"></a>1. 笔记原文与背景</h2><p>这篇笔记来自小红书用户 Parsty_77，标题为《看了 Dream-RSI，和自己的优化思路神似》。作者显然在做一个<strong>树状执行引擎</strong>的 AI Agent 系统，在看到 Dream-RSI 方法后产生了共鸣。</p>
+<p><strong>原文核心内容：</strong></p>
+<blockquote>
+<p>事实证明 work tree 是个好东西。因为我的执行引擎本来就是树状的，恰好看到这个。</p>
+<p>我的思路是对比同类历史树状，根据一次成功率，还有 token 消耗量，目标函数指向去作为”更好”的判定标准。这样来达成树的优势范本存入 date 数据库，难点就是如何去抽象这个同类。因为如果是具体的小类就是 N 多个小路径，本质又成了 skill 范式。</p>
+<p>Dream-RSI 的核心是在树的每个分支节点上去优化，以历史形成的最优结果，作为动态策略，再去重放，不断加强。</p>
+<p>它这个更深一点，相当于是根据一个跑法，砍掉不好的部分，保留好的分支经验，再探索新的跑法，再砍新的不好的，再保留好的，再砍……（本质又是一个 loop 循环）</p>
+<p>这就是逐渐偏向抽象层的优化。</p>
+<p>其实随着 AI 越来越聪明，画像越来越多。下半场的 Harness 已经从如何管束 AI，转变成如何挖掘 AI 模型本身最大推理能力。</p>
+<p>只要你的 Harness 能有一个进化闭环，且能挖掘出模型本身最大推理能力的 95% 以上，那它就是一个无比优秀的 Harness 架构。</p>
+</blockquote>
+<p>这段文字虽然篇幅不长，但信息密度很高，触及了当前 AI Agent 领域的几个前沿方向。下面结合 Dream-RSI 的架构图逐一解析。</p>
+<hr>
+<h2 id="2-Dream-RSI-三阶段闭环"><a href="#2-Dream-RSI-三阶段闭环" class="headerlink" title="2. Dream-RSI 三阶段闭环"></a>2. Dream-RSI 三阶段闭环</h2><p>Dream-RSI 的整体架构是一个<strong>三阶段闭环系统</strong>，通过不断迭代实现策略的自我进化：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br></pre></td><td class="code"><pre><span class="line">┌─────────────────────────────────────────────────────────────┐</span><br><span class="line">│                    Update Policy（策略更新）                    │</span><br><span class="line">│         ↑                                              │</span><br><span class="line">│  ┌──────────────┐                                      │</span><br><span class="line">│  │ Exploration  │                                      │</span><br><span class="line">│  │   policy     │                                      │</span><br><span class="line">│  └──────┬───────┘                                      │</span><br><span class="line">│         ↓                                              │</span><br><span class="line">│  ① Online Explore  →  Discovery Tree                   │</span><br><span class="line">│         ↓                                              │</span><br><span class="line">│  ② Construct Replay Simulator  →  Simulator             │</span><br><span class="line">│         ↓                                              │</span><br><span class="line">│  ③ Dreaming-based Policy Improvement                    │</span><br><span class="line">│     (Simulator Pool ↔ Agent Interact)                  │</span><br><span class="line">│         ↓                                              │</span><br><span class="line">│     Update Policy（回到顶部，形成闭环）                    │</span><br><span class="line">└─────────────────────────────────────────────────────────────┘</span><br></pre></td></tr></table></figure>
+
+<p>三个阶段分别是：</p>
+<ol>
+<li><strong>Online Explore</strong>（在线探索）：Agent 在真实环境中执行任务，形成发现树</li>
+<li><strong>Construct Replay Simulator</strong>（构建重放模拟器）：从发现树中提取经验，构建模拟器</li>
+<li><strong>Dreaming-based Policy Improvement</strong>（做梦式策略改进）：在模拟器池中反复演练，改进策略</li>
+</ol>
+<p>最终输出的 <code>Update Policy</code> 回到阶段①，形成完整的进化闭环。</p>
+<hr>
+<h2 id="3-阶段①-Online-Explore：在线探索与发现树"><a href="#3-阶段①-Online-Explore：在线探索与发现树" class="headerlink" title="3. 阶段① Online Explore：在线探索与发现树"></a>3. 阶段① Online Explore：在线探索与发现树</h2><p><strong>图中要素：</strong></p>
+<ul>
+<li><strong>输入</strong>：<code>Exploration policy</code>（探索策略，带火焰图标表示可学习&#x2F;可变）+ <code>All previous History</code>（所有历史经验）</li>
+<li><strong>过程</strong>：Agent 在线执行任务，每一步都可能分叉</li>
+<li><strong>输出</strong>：<code>Discovery Tree</code>（发现树）—— 一棵多叉树，每个节点代表一个决策点，每条边代表一个动作选择</li>
+</ul>
+<p><strong>对照笔记：</strong></p>
+<blockquote>
+<p>“因为我的执行引擎本来就是树状的”</p>
+</blockquote>
+<p>作者说的”树状执行引擎”就对应这里的 <strong>Discovery Tree</strong>。Agent 在执行任务时不是走单一路径，而是像树一样展开多个分支——每个分支代表一种不同的执行策略或推理路径。</p>
+<blockquote>
+<p>“对比同类历史树状”</p>
+</blockquote>
+<p>就是把当前任务的 Discovery Tree 和历史任务的 Discovery Tree 做对比，找出相似任务中的优势路径。</p>
+<p><strong>关键设计：</strong></p>
+<ul>
+<li><strong>Exploration policy</strong> 是可学习的，不是固定的——它会随着每一轮循环变得更好</li>
+<li><strong>All previous History</strong> 提供先验知识，避免从零开始探索</li>
+<li><strong>Discovery Tree</strong> 记录了所有可能的执行路径及其结果，为后续优化提供数据基础</li>
+</ul>
+<hr>
+<h2 id="4-阶段②-Construct-Replay-Simulator：构建重放模拟器"><a href="#4-阶段②-Construct-Replay-Simulator：构建重放模拟器" class="headerlink" title="4. 阶段② Construct Replay Simulator：构建重放模拟器"></a>4. 阶段② Construct Replay Simulator：构建重放模拟器</h2><p><strong>图中要素：</strong></p>
+<ul>
+<li>从 Discovery Tree 中提取关键信息</li>
+<li>构建一个 <code>Simulator</code>（模拟器）—— 它能模拟环境反馈，不需要真实执行</li>
+<li>用虚线箭头指向阶段③，表示”Update”（更新模拟器）</li>
+</ul>
+<p><strong>对照笔记：</strong></p>
+<blockquote>
+<p>“Dream-RSI 的核心是在树的每个分支节点上去优化，以历史形成的最优结果，作为动态策略，再去重放，不断加强”</p>
+</blockquote>
+<p>这里的<strong>重放（Replay）</strong>就是关键：</p>
+<ul>
+<li>不是每次都在真实环境中跑（太慢、太贵）</li>
+<li>而是构建一个模拟器，在模拟器里<strong>重放</strong>历史路径</li>
+<li>在重放过程中，对每个分支节点做优化决策</li>
+</ul>
+<p><strong>为什么需要模拟器？</strong></p>
+<ol>
+<li><strong>成本</strong>：真实环境交互可能很昂贵（API 调用、时间消耗）</li>
+<li><strong>速度</strong>：模拟器可以加速运行，快速迭代</li>
+<li><strong>安全性</strong>：在模拟器中试错不会影响真实系统</li>
+<li><strong>可重复性</strong>：相同的初始条件可以反复实验</li>
+</ol>
+<hr>
+<h2 id="5-阶段③-Dreaming-based-Policy-Improvement：做梦式策略改进"><a href="#5-阶段③-Dreaming-based-Policy-Improvement：做梦式策略改进" class="headerlink" title="5. 阶段③ Dreaming-based Policy Improvement：做梦式策略改进"></a>5. 阶段③ Dreaming-based Policy Improvement：做梦式策略改进</h2><p><strong>图中要素：</strong></p>
+<ul>
+<li><code>Simulator Pool</code>（模拟器池）—— 多个模拟器的集合</li>
+<li>Agent 与 Simulator Pool 进行 <code>Interact</code>（交互）</li>
+<li>这是一个循环（圆形箭头），表示反复迭代</li>
+<li>最终输出 <code>Update Policy</code>，回到阶段①</li>
+</ul>
+<p><strong>“Dreaming”的隐喻：</strong></p>
+<ul>
+<li>就像人类在睡眠中”做梦”来巩固记忆、优化神经连接</li>
+<li>Agent 在”做梦”阶段不与真实环境交互，而是在模拟器池中反复演练</li>
+<li>通过大量模拟交互来改进策略</li>
+</ul>
+<p><strong>对照笔记：</strong></p>
+<blockquote>
+<p>“它这个更深一点，相当于是根据一个跑法，砍掉不好的部分，保留好的分支经验，再探索新的跑法，再砍新的不好的，再保留好的，再砍……（本质又是一个 loop 循环）”</p>
+</blockquote>
+<p>这个”砍 → 保留 → 探索 → 再砍”的循环，就是图中 <strong>Simulator Pool ↔ Agent Interact</strong> 的迭代过程：</p>
+<ul>
+<li><strong>砍掉不好的</strong> &#x3D; 淘汰低成功率的分支&#x2F;策略</li>
+<li><strong>保留好的</strong> &#x3D; 把高成功率的策略存入 History</li>
+<li><strong>探索新的</strong> &#x3D; Exploration policy 生成新策略</li>
+<li><strong>loop 循环</strong> &#x3D; 整个三阶段闭环不断运转</li>
+</ul>
+<hr>
+<h2 id="6-Dreaming-内部机制：Propose-Evaluate-Feedback-循环"><a href="#6-Dreaming-内部机制：Propose-Evaluate-Feedback-循环" class="headerlink" title="6. Dreaming 内部机制：Propose-Evaluate-Feedback 循环"></a>6. Dreaming 内部机制：Propose-Evaluate-Feedback 循环</h2><p>图的下半部分放大了阶段③的内部流程：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br></pre></td><td class="code"><pre><span class="line">┌──────────────────────────────────────────────────┐</span><br><span class="line">│              Dreaming 内部循环                      │</span><br><span class="line">│                                                  │</span><br><span class="line">│  History H                                       │</span><br><span class="line">│     │                                            │</span><br><span class="line">│     ├──→ Propose（提出新策略/方案）                  │</span><br><span class="line">│     │         ↓                                  │</span><br><span class="line">│     │      &#123; &#125; 代码/策略表示                        │</span><br><span class="line">│     │         ↓                                  │</span><br><span class="line">│     │      Evaluate（评估）                        │</span><br><span class="line">│     │      ↙          ↘                          │</span><br><span class="line">│     │  Scaling curve    Exec traces              │</span><br><span class="line">│     │  (性能曲线)        (执行轨迹)                 │</span><br><span class="line">│     │      ↘          ↙                          │</span><br><span class="line">│     │        Feedback（反馈）                      │</span><br><span class="line">│     │         ↓                                  │</span><br><span class="line">│     │    Simulator Pool                           │</span><br><span class="line">│     │         ↓                                  │</span><br><span class="line">│     └──← Store to History（存回历史）               │</span><br><span class="line">│                                                  │</span><br><span class="line">└──────────────────────────────────────────────────┘</span><br></pre></td></tr></table></figure>
+
+<p><strong>关键组件解析：</strong></p>
+<table>
+<thead>
+<tr>
+<th>组件</th>
+<th>作用</th>
+<th>对应笔记概念</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>History H</strong></td>
+<td>存储所有历史执行经验</td>
+<td>“同类历史树状”、”优势范本存入 date 数据库”</td>
+</tr>
+<tr>
+<td><strong>Propose</strong></td>
+<td>基于历史提出新策略</td>
+<td>“探索新的跑法”</td>
+</tr>
+<tr>
+<td><strong>Evaluate</strong></td>
+<td>评估策略效果</td>
+<td>“根据一次成功率、token 消耗量、目标函数指向去判定”</td>
+</tr>
+<tr>
+<td><strong>Scaling curve</strong></td>
+<td>性能随资源变化的曲线</td>
+<td>衡量策略的扩展性</td>
+</tr>
+<tr>
+<td><strong>Exec traces</strong></td>
+<td>具体执行轨迹记录</td>
+<td>树的每条路径的详细记录</td>
+</tr>
+<tr>
+<td><strong>Feedback</strong></td>
+<td>评估结果反馈</td>
+<td>“砍掉不好的部分”的决策依据</td>
+</tr>
+<tr>
+<td><strong>Simulator Pool</strong></td>
+<td>多个模拟环境</td>
+<td>提供多样化的评估场景</td>
+</tr>
+<tr>
+<td><strong>Store to History</strong></td>
+<td>好的策略存回历史</td>
+<td>“保留好的分支经验”</td>
+</tr>
+</tbody></table>
+<p><strong>循环流程：</strong></p>
+<ol>
+<li>从 History H 中取出历史经验</li>
+<li><strong>Propose</strong>：基于历史提出新的策略或方案</li>
+<li><strong>Evaluate</strong>：在 Simulator Pool 中评估新策略<ul>
+<li>生成 <strong>Scaling curve</strong>（性能随资源变化的曲线）</li>
+<li>记录 <strong>Exec traces</strong>（具体执行轨迹）</li>
+</ul>
+</li>
+<li><strong>Feedback</strong>：根据评估结果给出反馈</li>
+<li><strong>Store to History</strong>：将好的策略存回 History H</li>
+<li>回到步骤 2，继续循环</li>
+</ol>
+<hr>
+<h2 id="7-笔记中”难点”的图解：抽象”同类”问题"><a href="#7-笔记中”难点”的图解：抽象”同类”问题" class="headerlink" title="7. 笔记中”难点”的图解：抽象”同类”问题"></a>7. 笔记中”难点”的图解：抽象”同类”问题</h2><blockquote>
+<p>“难点就是如何去抽象这个同类。因为如果是具体的小类就是 N 多个小路径，本质又成了 skill 范式”</p>
+</blockquote>
+<p>结合图来看：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br></pre></td><td class="code"><pre><span class="line">如果分类太细（具体小类）：</span><br><span class="line">  Task_A_类型 1 → 路径 1, 路径 2, 路径 3...</span><br><span class="line">  Task_A_类型 2 → 路径 4, 路径 5, 路径 6...</span><br><span class="line">  Task_B_类型 1 → 路径 7, 路径 8...</span><br><span class="line">  ...</span><br><span class="line">  = N 多个小路径 = Skill 范式（每个 skill 对应一个具体场景）</span><br><span class="line"></span><br><span class="line">如果抽象得当（同类抽象）：</span><br><span class="line">  某类任务 → Discovery Tree 的通用模式</span><br><span class="line">  = 可以泛化到多个具体场景</span><br></pre></td></tr></table></figure>
+
+<p><strong>Dream-RSI 的解法</strong>：不靠人工分类”同类”，而是让 Simulator Pool 自动发现哪些历史经验可以迁移——通过 <strong>Propose → Evaluate → Feedback</strong> 的循环，自动学习出抽象的策略模式。</p>
+<p><strong>关键洞察：</strong></p>
+<ul>
+<li><strong>Skill 范式</strong>：每个任务类型一个专门的 skill&#x2F;模板，泛化能力差</li>
+<li><strong>Dream-RSI 范式</strong>：通过历史经验的自动聚类和迁移，实现跨任务的泛化</li>
+</ul>
+<hr>
+<h2 id="8-作者的核心洞察：从”管束”到”挖掘”的范式转变"><a href="#8-作者的核心洞察：从”管束”到”挖掘”的范式转变" class="headerlink" title="8. 作者的核心洞察：从”管束”到”挖掘”的范式转变"></a>8. 作者的核心洞察：从”管束”到”挖掘”的范式转变</h2><p>这是笔记最有洞察力的部分：</p>
+<h3 id="传统-Harness-vs-Dream-RSI-式-Harness"><a href="#传统-Harness-vs-Dream-RSI-式-Harness" class="headerlink" title="传统 Harness vs Dream-RSI 式 Harness"></a>传统 Harness vs Dream-RSI 式 Harness</h3><figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">传统 Harness：</span><br><span class="line">  Prompt + Rules + Skills → 限制 AI 行为 → 防止出错</span><br><span class="line">  </span><br><span class="line">Dream-RSI 式 Harness：</span><br><span class="line">  Exploration policy + Discovery Tree + Simulator Pool</span><br><span class="line">  → 让 AI 自由探索 → 自动筛选好策略 → 进化闭环</span><br></pre></td></tr></table></figure>
+
+<h3 id="两个阶段的对比"><a href="#两个阶段的对比" class="headerlink" title="两个阶段的对比"></a>两个阶段的对比</h3><table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>核心问题</th>
+<th>方法</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>上半场</strong></td>
+<td>如何<strong>管束</strong> AI</td>
+<td>写规则、设限制、防出错</td>
+</tr>
+<tr>
+<td><strong>下半场</strong></td>
+<td>如何<strong>挖掘</strong> AI 模型本身的最大推理能力</td>
+<td>设计进化闭环、让 AI 自我优化</td>
+</tr>
+</tbody></table>
+<h3 id="“进化闭环”的具体含义"><a href="#“进化闭环”的具体含义" class="headerlink" title="“进化闭环”的具体含义"></a>“进化闭环”的具体含义</h3><p>图中最上方的 <strong>Update Policy</strong> 箭头回到 <strong>Exploration policy</strong>，形成了完整的进化闭环：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">探索 → 发现树 → 构建模拟器 → 做梦式改进 → 更新策略 → 更好的探索 → ...</span><br></pre></td></tr></table></figure>
+
+<p>每一轮循环，Exploration policy 都变得更聪明，Discovery Tree 的质量更高，Simulator Pool 更准确。</p>
+<h3 id="“挖掘-95-推理能力”的实现路径"><a href="#“挖掘-95-推理能力”的实现路径" class="headerlink" title="“挖掘 95% 推理能力”的实现路径"></a>“挖掘 95% 推理能力”的实现路径</h3><ul>
+<li><strong>Scaling curve</strong> 显示：随着推理资源（token&#x2F;时间&#x2F;搜索宽度）增加，性能如何提升</li>
+<li>好的 Harness 能让这条曲线<strong>尽可能陡峭</strong>——用更少的资源达到更高的性能</li>
+<li>通过 Dreaming 循环，不断逼近模型的<strong>理论上限</strong>（即 95%+ 的推理能力利用率）</li>
+</ul>
+<p><strong>作者的结论：</strong></p>
+<blockquote>
+<p>只要你的 Harness 能有一个进化闭环，且能挖掘出模型本身最大推理能力的 95% 以上，那它就是一个无比优秀的 Harness 架构。</p>
+</blockquote>
+<hr>
+<h2 id="9-技术脉络关联"><a href="#9-技术脉络关联" class="headerlink" title="9. 技术脉络关联"></a>9. 技术脉络关联</h2><p>这篇笔记涉及的技术概念可以关联到多个前沿领域：</p>
+<table>
+<thead>
+<tr>
+<th>笔记概念</th>
+<th>对应技术领域</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Work Tree</td>
+<td>Tree-of-Thought &#x2F; MCTS &#x2F; 搜索树</td>
+<td>多路径探索与决策</td>
+</tr>
+<tr>
+<td>历史树状对比</td>
+<td>Experience Replay &#x2F; 案例推理（CBR）</td>
+<td>从历史经验中学习</td>
+</tr>
+<tr>
+<td>一次成功率 + token 消耗</td>
+<td>Multi-objective Optimization</td>
+<td>多目标优化</td>
+</tr>
+<tr>
+<td>抽象”同类”的难点</td>
+<td>Representation Learning &#x2F; 抽象能力</td>
+<td>泛化 vs 特化</td>
+</tr>
+<tr>
+<td>Dream-RSI 的迭代剪枝</td>
+<td>遗传算法 &#x2F; 进化策略 &#x2F; 剪枝搜索</td>
+<td>优胜劣汰</td>
+</tr>
+<tr>
+<td>进化闭环</td>
+<td>Self-Play &#x2F; Self-Improvement &#x2F; RLHF loop</td>
+<td>自我改进</td>
+</tr>
+<tr>
+<td>挖掘最大推理能力</td>
+<td>Inference-time Compute &#x2F; Test-time Scaling</td>
+<td>推理时计算扩展</td>
+</tr>
+</tbody></table>
+<h3 id="与当前-AI-Agent-生态的关联"><a href="#与当前-AI-Agent-生态的关联" class="headerlink" title="与当前 AI Agent 生态的关联"></a>与当前 AI Agent 生态的关联</h3><ol>
+<li><p><strong>Skill 范式 vs 泛化范式</strong>：作者指出如果分类太细就退化成 skill 范式——这正是当前 Agent 框架（如各种 skill&#x2F;plugin 系统）面临的泛化瓶颈</p>
+</li>
+<li><p><strong>Test-time Scaling</strong>：通过在推理时投入更多计算（树搜索、多路径探索）来提升表现，而非仅靠训练时 scaling</p>
+</li>
+<li><p><strong>Self-improving Agent</strong>：Agent 在执行中学习，形成进化闭环，而不是依赖人工编写的固定流程</p>
+</li>
+</ol>
+<hr>
+<h2 id="本讲知识地图"><a href="#本讲知识地图" class="headerlink" title="本讲知识地图"></a>本讲知识地图</h2><pre>
+<code class="mermaid">
+
+graph TD
+  R((Dream-RSI))
+  subgraph 三阶段闭环
+    OE[① Online Explore] --&gt;|生成| DT[Discovery Tree]
+    DT --&gt;|构建| RS[② Replay Simulator]
+    RS --&gt;|更新| SP[Simulator Pool]
+    SP --&gt;|交互| DPI[③ Dreaming-based Policy Improvement]
+    DPI --&gt;|输出| UP[Update Policy]
+    UP --&gt;|改进| EP[Exploration Policy]
+    EP --&gt;|驱动| OE
+  end
+  subgraph Dreaming 内部
+    HH[History H] --&gt;|取出| PR[Propose]
+    PR --&gt;|生成| EV[Evaluate]
+    EV --&gt;|产生| SC[Scaling curve]
+    EV --&gt;|产生| ET[Exec traces]
+    SC --&gt;|汇入| FB[Feedback]
+    ET --&gt;|汇入| FB
+    FB --&gt;|筛选| SH[Store to History]
+    SH --&gt;|存回| HH
+  end
+  subgraph 核心思想
+    SP2[Skill 范式] -.-&gt;|泛化差| AB[抽象同类]
+    AB --&gt;|解决| DR[Dream-RSI]
+    GB[管束 AI] --&gt;|转向| WA[挖掘 AI 推理能力]
+    WA --&gt;|目标| EC[进化闭环]
+    EC --&gt;|实现| RSI
+  end
+  R --&gt; OE
+  R --&gt; DPI
+  R --&gt; EC
+</code>
+</pre>
+
+<h2 id="本讲小结"><a href="#本讲小结" class="headerlink" title="本讲小结"></a>本讲小结</h2><table>
+<thead>
+<tr>
+<th>机制&#x2F;概念</th>
+<th>解决什么问题</th>
+<th>一句话</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Discovery Tree</td>
+<td>记录 Agent 执行任务时的所有可能路径</td>
+<td>多叉树结构，节点是决策点，边是动作选择</td>
+</tr>
+<tr>
+<td>Replay Simulator</td>
+<td>避免在真实环境中反复试错的高成本</td>
+<td>构建模拟器重放历史路径，加速迭代</td>
+</tr>
+<tr>
+<td>Simulator Pool</td>
+<td>提供多样化的评估场景</td>
+<td>多个模拟器的集合，避免过拟合单一环境</td>
+</tr>
+<tr>
+<td>Dreaming 循环</td>
+<td>通过反复演练改进策略</td>
+<td>Propose → Evaluate → Feedback → Store 的迭代</td>
+</tr>
+<tr>
+<td>Scaling curve</td>
+<td>衡量策略的扩展性</td>
+<td>性能随资源（token&#x2F;时间）变化的曲线</td>
+</tr>
+<tr>
+<td>进化闭环</td>
+<td>实现 Harness 的自我进化</td>
+<td>Update Policy → Exploration Policy → 更好的探索</td>
+</tr>
+</tbody></table>
+<p><strong>学完能说的 3 句话：</strong></p>
+<ol>
+<li>Dream-RSI 通过”在线探索 → 构建模拟器 → 做梦式改进”三阶段闭环，让 AI Agent 像人类做梦一样在睡眠中巩固记忆、优化策略。</li>
+<li>核心难点是抽象”同类”任务——分类太细退化成 Skill 范式，Dream-RSI 通过 Simulator Pool 自动发现可迁移的历史经验来解决。</li>
+<li>Harness 的下半场从”管束 AI”转向”挖掘 AI 推理能力”，优秀的 Harness 需要设计进化闭环，逼近模型 95% 以上的推理能力利用率。</li>
+</ol>
+<h2 id="概念卡片"><a href="#概念卡片" class="headerlink" title="概念卡片"></a>概念卡片</h2><h3 id="Discovery-Tree（发现树）"><a href="#Discovery-Tree（发现树）" class="headerlink" title="Discovery Tree（发现树）"></a>Discovery Tree（发现树）</h3><ul>
+<li>定义：Agent 在线执行任务时形成的多叉树结构，每个节点代表一个决策点，每条边代表一个动作选择</li>
+<li>出现：第 3 节「阶段① Online Explore：在线探索与发现树」、第 7 节「笔记中”难点”的图解」</li>
+<li>依赖：Exploration policy</li>
+<li>易混：Skill 范式——Discovery Tree 是动态生成的执行路径，Skill 是预定义的固定模板</li>
+</ul>
+<h3 id="Replay-Simulator（重放模拟器）"><a href="#Replay-Simulator（重放模拟器）" class="headerlink" title="Replay Simulator（重放模拟器）"></a>Replay Simulator（重放模拟器）</h3><ul>
+<li>定义：从 Discovery Tree 中提取经验构建的模拟器，能在不消耗真实环境资源的情况下重放历史路径</li>
+<li>出现：第 4 节「阶段② Construct Replay Simulator：构建重放模拟器」、第 5 节「阶段③ Dreaming-based Policy Improvement」</li>
+<li>依赖：Discovery Tree</li>
+<li>易混：真实环境——模拟器成本低、速度快、可重复，但可能与真实环境有差距</li>
+</ul>
+<h3 id="Simulator-Pool（模拟器池）"><a href="#Simulator-Pool（模拟器池）" class="headerlink" title="Simulator Pool（模拟器池）"></a>Simulator Pool（模拟器池）</h3><ul>
+<li>定义：多个模拟器的集合，为策略评估提供多样化的场景</li>
+<li>出现：第 5 节「阶段③ Dreaming-based Policy Improvement」、第 6 节「Dreaming 内部机制」</li>
+<li>依赖：Replay Simulator</li>
+<li>易混：单一模拟器——Pool 提供多样性，避免策略过拟合单一环境</li>
+</ul>
+<h3 id="Dreaming-循环"><a href="#Dreaming-循环" class="headerlink" title="Dreaming 循环"></a>Dreaming 循环</h3><ul>
+<li>定义：Propose → Evaluate → Feedback → Store 的迭代过程，通过反复演练改进策略</li>
+<li>出现：第 5 节「阶段③ Dreaming-based Policy Improvement」、第 6 节「Dreaming 内部机制」</li>
+<li>依赖：Simulator Pool、History H</li>
+<li>易混：在线学习——Dreaming 在模拟器中进行，不与真实环境交互</li>
+</ul>
+<h3 id="Scaling-curve（扩展曲线）"><a href="#Scaling-curve（扩展曲线）" class="headerlink" title="Scaling curve（扩展曲线）"></a>Scaling curve（扩展曲线）</h3><ul>
+<li>定义：性能随推理资源（token、时间、搜索宽度）变化的曲线，衡量策略的扩展性</li>
+<li>出现：第 6 节「Dreaming 内部机制：Propose-Evaluate-Feedback 循环」、第 8 节「作者的核心洞察」</li>
+<li>依赖：Evaluate</li>
+<li>易混：训练损失曲线——Scaling curve 关注推理时资源与性能的关系</li>
+</ul>
+<h3 id="进化闭环"><a href="#进化闭环" class="headerlink" title="进化闭环"></a>进化闭环</h3><ul>
+<li>定义：Update Policy → Exploration Policy → 更好的探索 → … 的自我改进循环</li>
+<li>出现：第 2 节「Dream-RSI 三阶段闭环」、第 8 节「作者的核心洞察」</li>
+<li>依赖：Update Policy、Exploration policy</li>
+<li>易混：固定策略——进化闭环让策略持续改进，固定策略不随经验变化</li>
+</ul>
+<h3 id="Skill-范式"><a href="#Skill-范式" class="headerlink" title="Skill 范式"></a>Skill 范式</h3><ul>
+<li>定义：每个任务类型对应一个专门的 skill&#x2F;模板，泛化能力差</li>
+<li>出现：第 1 节「笔记原文与背景」、第 7 节「笔记中”难点”的图解」</li>
+<li>依赖：</li>
+<li>易混：Dream-RSI 范式——Skill 范式靠人工分类，Dream-RSI 靠自动发现可迁移经验</li>
+</ul>
+<h3 id="Harness"><a href="#Harness" class="headerlink" title="Harness"></a>Harness</h3><ul>
+<li>定义：驾驭 AI 模型的框架系统，负责协调、约束和优化 AI 的行为</li>
+<li>出现：第 1 节「笔记原文与背景」、第 8 节「作者的核心洞察」</li>
+<li>依赖：Exploration policy、Discovery Tree、Simulator Pool</li>
+<li>易混：Prompt engineering——Harness 是系统级框架，Prompt 是单次交互的指令</li>
+</ul>
+<hr>
+<h2 id="自测题（面试速答）"><a href="#自测题（面试速答）" class="headerlink" title="自测题（面试速答）"></a>自测题（面试速答）</h2><ol>
+<li>Dream-RSI 的三阶段闭环是如何运作的？每个阶段的输入和输出是什么？（对应：Dream-RSI 三阶段闭环）</li>
+</ol>
+<p><strong>答案：</strong> 三阶段分别是：① Online Explore——输入是 Exploration policy 和历史经验，输出是 Discovery Tree（记录所有执行路径）；② Construct Replay Simulator——输入是 Discovery Tree，输出是 Simulator（能模拟环境反馈）；③ Dreaming-based Policy Improvement——输入是 Simulator Pool，Agent 在其中反复交互，输出是 Update Policy。Update Policy 回到阶段①改进 Exploration policy，形成闭环。</p>
+<ol start="2">
+<li>为什么叫”Dreaming”（做梦）？这个隐喻对应什么机制？（对应：Dreaming 循环）</li>
+</ol>
+<p><strong>答案：</strong> 隐喻来自人类睡眠中的做梦过程——人类在做梦时不与真实世界交互，而是在大脑中反复演练、巩固记忆、优化神经连接。Dream-RSI 的 Dreaming 阶段同理：Agent 不与真实环境交互，而是在 Simulator Pool 中反复演练历史路径，通过 Propose → Evaluate → Feedback → Store 的循环淘汰差策略、强化好策略，实现策略改进。</p>
+<ol start="3">
+<li>笔记中提到的”难点是抽象同类”是什么意思？Dream-RSI 如何解决这个问题？（对应：Skill 范式）</li>
+</ol>
+<p><strong>答案：</strong> “抽象同类”指如何判断两个任务属于同一类，从而可以复用历史经验。如果分类太细（如 Task_A_类型 1、Task_A_类型 2），就退化成 N 多个小路径，本质是 Skill 范式（每个 skill 对应一个具体场景），泛化能力差。Dream-RSI 的解法是不靠人工分类，而是让 Simulator Pool 通过 Propose → Evaluate → Feedback 循环自动发现哪些历史经验可以迁移，学习出抽象的策略模式。</p>
+<ol start="4">
+<li>Harness 的”上半场”和”下半场”有什么区别？（对应：Harness）</li>
+</ol>
+<p><strong>答案：</strong> 上半场的核心问题是”如何管束 AI”——通过写规则、设限制、防出错来约束 AI 行为，防止其产生有害输出。下半场的核心问题是”如何挖掘 AI 模型本身的最大推理能力”——设计进化闭环（如 Dream-RSI 的三阶段循环），让 AI 在执行中自我优化，逼近模型 95% 以上的推理能力利用率。这是从”约束框架”到”进化框架”的范式转变。</p>
+<ol start="5">
+<li>Scaling curve 在 Dream-RSI 中起什么作用？（对应：Scaling curve）</li>
+</ol>
+<p><strong>答案：</strong> Scaling curve 显示性能随推理资源（token、时间、搜索宽度）变化的关系。在 Dreaming 循环的 Evaluate 阶段，它为每个策略生成 Scaling curve，用于衡量策略的扩展性——好的策略应该让曲线尽可能陡峭（用更少资源达到更高性能）。通过比较不同策略的 Scaling curve，Feedback 环节可以决定保留哪些策略、淘汰哪些策略。</p>
+<ol start="6">
+<li>为什么说 Dream-RSI 是”逐渐偏向抽象层的优化”？（对应：进化闭环）</li>
+</ol>
+<p><strong>答案：</strong> 因为每一轮 Dreaming 循环都在提炼更高层次的策略模式：初始阶段可能记住具体的执行路径，随着循环进行，系统逐渐发现哪些抽象特征（而非具体细节）决定了任务成功，从而形成可迁移到不同任务的抽象策略。这个”砍掉具体细节、保留抽象模式”的过程就是偏向抽象层的优化。</p>
+<ol start="7">
+<li>作者的结论”优秀的 Harness 需要挖掘 95% 以上推理能力”如何实现？（对应：进化闭环）</li>
+</ol>
+<p><strong>答案：</strong> 通过 Dream-RSI 的进化闭环实现：① Online Explore 让 AI 自由探索多种路径；② Replay Simulator 低成本重放历史经验；③ Dreaming 循环在 Simulator Pool 中反复演练、淘汰差策略、强化好策略；④ Update Policy 将改进后的策略用于下一轮探索。每轮循环都让 Exploration policy 更聪明，逐步逼近模型的理论推理上限。Scaling curve 用于监控进度，确保资源投入转化为性能提升。</p>
+<hr>
+<h2 id="参考资料"><a href="#参考资料" class="headerlink" title="参考资料"></a>参考资料</h2><ul>
+<li>小红书笔记：《看了 Dream-RSI，和自己的优化思路神似》，作者 Parsty_77，2026-09-19</li>
+<li>Dream-RSI 架构图（见笔记配图）</li>
+</ul>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="post-tags">
+              <a href="/tags/Dream-RSI/" rel="tag"># Dream-RSI</a>
+              <a href="/tags/AI-Agent/" rel="tag"># AI Agent</a>
+              <a href="/tags/Harness/" rel="tag"># Harness</a>
+              <a href="/tags/%E6%A0%91%E7%8A%B6%E6%90%9C%E7%B4%A2/" rel="tag"># 树状搜索</a>
+              <a href="/tags/%E8%87%AA%E6%88%91%E8%BF%9B%E5%8C%96/" rel="tag"># 自我进化</a>
+              <a href="/tags/%E5%BC%BA%E5%8C%96%E5%AD%A6%E4%B9%A0/" rel="tag"># 强化学习</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/11/19/anthropic-always-on-agents-and-memory-components/" rel="prev" title="Always-on Agents 与 Agent Memory：Anthropic 两张蓝图——run 循环、五原语与 dreaming 记忆层级">
+                  <i class="fa fa-angle-left"></i> Always-on Agents 与 Agent Memory：Anthropic 两张蓝图——run 循环、五原语与 dreaming 记忆层级
+                </a>
+            </div>
+            <div class="post-nav-item">
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">高鸿烨</span>
+  </div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="fa fa-user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="fa fa-eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+  <div class="powered-by">由 <a href="https://hexo.io/" rel="noopener" target="_blank">Hexo</a> & <a href="https://theme-next.js.org/" rel="noopener" target="_blank">NexT.Gemini</a> 强力驱动
+  </div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <a role="button" class="book-mark-link book-mark-link-fixed"></a>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+<script>
+// 点击页面任意处，随机切换到另一张背景（不会连续两张相同）
+// 背景通过 CSS 变量 --site-bg 挂在 body::before 固定层上（见 styles.styl）
+(function () {
+  var bgs = [
+    '/images/bg/bg-1.svg',
+    '/images/bg/bg-2.svg',
+    '/images/bg/bg-3.svg',
+    '/images/bg/bg-4.svg',
+    '/images/bg/bg-5.svg',
+    '/images/bg/bg-6.svg'
+  ];
+  var current = 0;
+  // 预加载，避免首次点击时闪白
+  bgs.forEach(function (u) { var img = new Image(); img.src = u; });
+  document.addEventListener('click', function () {
+    var next;
+    do { next = Math.floor(Math.random() * bgs.length); } while (next === current);
+    current = next;
+    document.documentElement.style.setProperty('--site-bg', 'url(' + bgs[current] + ')');
+  });
+})();
+</script>
+
+</body>
+</html>
