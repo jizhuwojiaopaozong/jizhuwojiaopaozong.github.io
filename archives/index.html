@@ -57,7 +57,7 @@
 <script src="/js/third-party/search/local-search.js" defer></script>
 
 
-  <script class="next-config" data-name="mermaid" type="application/json">{"enable":true,"theme":{"light":"default","dark":"dark"},"js":{"url":"https://cdnjs.cloudflare.com/ajax/libs/mermaid/11.10.1/mermaid.min.js","integrity":"sha256-BmQmdWDS8X2OTbrwELWK366LV6escyWhHHe0XCTU/Hk="}}</script>
+  <script class="next-config" data-name="mermaid" type="application/json">{"enable":true,"theme":{"light":"default","dark":"dark"},"js":{"url":"/vendor/mermaid/mermaid.min.js"}}</script>
   <script src="/js/third-party/tags/mermaid.js" defer></script>
 
 
@@ -68,6 +68,12 @@
   <script data-pjax async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
 
 
+
+
+  
+
+  <script class="next-config" data-name="enableMath" type="application/json">false</script><script class="next-config" data-name="mathjax" type="application/json">{"enable":true,"tags":"none","display_overflow":"scroll","js":{"url":"/vendor/mathjax/es5/tex-mml-chtml.js"},"font_path":"/vendor/mathjax/es5/output/chtml/fonts/woff-v2/"}</script>
+<script src="/js/third-party/math/mathjax.js" defer></script>
 
 
 
@@ -175,18 +181,18 @@
   <nav class="site-state">
       <div class="site-state-item site-state-posts">
         <a href="/archives/">
-          <span class="site-state-item-count">2</span>
+          <span class="site-state-item-count">9</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>
       <div class="site-state-item site-state-categories">
           <a href="/categories/">
-        <span class="site-state-item-count">1</span>
+        <span class="site-state-item-count">5</span>
         <span class="site-state-item-name">分类</span></a>
       </div>
       <div class="site-state-item site-state-tags">
           <a href="/tags/">
-        <span class="site-state-item-count">4</span>
+        <span class="site-state-item-count">17</span>
         <span class="site-state-item-name">标签</span></a>
       </div>
   </nav>
@@ -234,12 +240,12 @@
   <div class="post-block">
     <div class="post-content">
       <div class="collection-title">
-        <span class="collection-header">嗯..! 目前共计 2 篇日志。 继续努力。</span>
+        <span class="collection-header">嗯..! 目前共计 9 篇日志。 继续努力。</span>
       </div>
 
       
     <div class="collection-year">
-      <span class="collection-header">2026<span class="collection-year-count">2</span></span>
+      <span class="collection-header">2026<span class="collection-year-count">9</span></span>
     </div>
 
   <article itemscope itemtype="http://schema.org/Article">
@@ -255,6 +261,146 @@
       <div class="post-title">
           <a class="post-title-link" href="/2026/12/01/pi-agent-architecture/" itemprop="url">
             <span itemprop="name">Pi 架构深度拆解：从会话树、Agent 主循环到扩展与 MCP/CodeMode</span>
+          </a>
+      </div>
+
+      
+    </header>
+  </article>
+
+  <article itemscope itemtype="http://schema.org/Article">
+    <header class="post-header">
+      <div class="post-meta-container">
+        <time itemprop="dateCreated"
+              datetime="2026-11-19T10:15:00+08:00"
+              content="2026-11-19">
+          11-19
+        </time>
+      </div>
+
+      <div class="post-title">
+          <a class="post-title-link" href="/2026/11/19/anthropic-always-on-agents-and-memory-components/" itemprop="url">
+            <span itemprop="name">Always-on Agents 与 Agent Memory：Anthropic 两张蓝图——run 循环、五原语与 dreaming 记忆层级</span>
+          </a>
+      </div>
+
+      
+    </header>
+  </article>
+
+  <article itemscope itemtype="http://schema.org/Article">
+    <header class="post-header">
+      <div class="post-meta-container">
+        <time itemprop="dateCreated"
+              datetime="2026-11-18T20:40:00+08:00"
+              content="2026-11-18">
+          11-18
+        </time>
+      </div>
+
+      <div class="post-title">
+          <a class="post-title-link" href="/2026/11/18/mhc-vs-attnres-opposite-directions/" itemprop="url">
+            <span itemprop="name">mHC 与 AttnRes：同改残差、方向相反——约束换稳定 vs 注意力换选择</span>
+          </a>
+      </div>
+
+      
+    </header>
+  </article>
+
+  <article itemscope itemtype="http://schema.org/Article">
+    <header class="post-header">
+      <div class="post-meta-container">
+        <time itemprop="dateCreated"
+              datetime="2026-11-18T20:10:00+08:00"
+              content="2026-11-18">
+          11-18
+        </time>
+      </div>
+
+      <div class="post-title">
+          <a class="post-title-link" href="/2026/11/18/kimi-attention-residuals-rotated-90-degrees/" itemprop="url">
+            <span itemprop="name">注意力残差：Kimi 把注意力旋转 90 度（Attention Residuals 解读）</span>
+          </a>
+      </div>
+
+      
+    </header>
+  </article>
+
+  <article itemscope itemtype="http://schema.org/Article">
+    <header class="post-header">
+      <div class="post-meta-container">
+        <time itemprop="dateCreated"
+              datetime="2026-11-17T20:30:00+08:00"
+              content="2026-11-17">
+          11-17
+        </time>
+      </div>
+
+      <div class="post-title">
+          <a class="post-title-link" href="/2026/11/17/deepseek-mhc-why-4way-residuals-dont-blow-up/" itemprop="url">
+            <span itemprop="name">mHC 残差扩 4 路为何训练不炸：凸组合直觉、三大误区与验收闭环（面试解读）</span>
+          </a>
+      </div>
+
+      
+    </header>
+  </article>
+
+  <article itemscope itemtype="http://schema.org/Article">
+    <header class="post-header">
+      <div class="post-meta-container">
+        <time itemprop="dateCreated"
+              datetime="2026-11-16T16:30:00+08:00"
+              content="2026-11-16">
+          11-16
+        </time>
+      </div>
+
+      <div class="post-title">
+          <a class="post-title-link" href="/2026/11/16/deepseek-mhc-manifold-constrained-hyper-connections/" itemprop="url">
+            <span itemprop="name">重构残差连接：DeepSeek mHC 的数学原理深度解读（Birkhoff 多面体与 Sinkhorn-Knopp）</span>
+          </a>
+      </div>
+
+      
+    </header>
+  </article>
+
+  <article itemscope itemtype="http://schema.org/Article">
+    <header class="post-header">
+      <div class="post-meta-container">
+        <time itemprop="dateCreated"
+              datetime="2026-11-16T14:30:00+08:00"
+              content="2026-11-16">
+          11-16
+        </time>
+      </div>
+
+      <div class="post-title">
+          <a class="post-title-link" href="/2026/11/16/deepseek-engram-xhs-graphic-notes/" itemprop="url">
+            <span itemprop="name">DeepSeek 如何让 N-gram 在大模型时代重获新生（小红书图文解读笔记）</span>
+          </a>
+      </div>
+
+      
+    </header>
+  </article>
+
+  <article itemscope itemtype="http://schema.org/Article">
+    <header class="post-header">
+      <div class="post-meta-container">
+        <time itemprop="dateCreated"
+              datetime="2026-11-15T21:50:00+08:00"
+              content="2026-11-15">
+          11-15
+        </time>
+      </div>
+
+      <div class="post-title">
+          <a class="post-title-link" href="/2026/11/15/deepseek-engram-from-memory-network-to-n-gram-embedding/" itemprop="url">
+            <span itemprop="name">DeepSeek Engram 论文串讲：从 Memory Network 到 N-gram Embedding（课堂笔记 + 概念表 + 自测）</span>
           </a>
       </div>
 
