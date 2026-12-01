@@ -2588,38 +2588,38 @@ flowchart TD
 sequenceDiagram
     participant User as 用户
     participant AS as AgentSession
-    participant Loop as agent-loop
+    participant AL as agent-loop
     participant SM as SessionManager
     participant CP as compaction
 
     User-&gt;&gt;AS: prompt(text)
     Note over AS: 处理命令&#x2F;input钩子&#x2F;skill展开，流式时入队
 
-    AS-&gt;&gt;Loop: 启动 runLoop()
-    Loop-&gt;&gt;AS: prepareRequest()
+    AS-&gt;&gt;AL: 启动 runLoop()
+    AL-&gt;&gt;AS: prepareRequest()
     AS-&gt;&gt;SM: buildSessionProjection() 拿规范上下文投影
-    Loop-&gt;&gt;Loop: 调 LLM 流式输出
+    AL-&gt;&gt;AL: 调 LLM 流式输出
 
-    Loop--&gt;&gt;AS: 推送事件 message_end
+    AL--&gt;&gt;AS: 推送事件 message_end
     AS-&gt;&gt;SM: appendMessage() 写入会话树
 
-    Loop-&gt;&gt;Loop: 执行 toolCalls 生成 toolResult
-    Loop--&gt;&gt;AS: 推送事件 message_end
+    AL-&gt;&gt;AL: 执行 toolCalls 生成 toolResult
+    AL--&gt;&gt;AS: 推送事件 message_end
     AS-&gt;&gt;SM: appendMessage(toolResult) 写入会话树
 
-    Loop-&gt;&gt;AS: finishTurn()
+    AL-&gt;&gt;AS: finishTurn()
     Note over AS: 派发 turn_end 钩子并提交 context_edit&#x2F;compaction 草稿
-    Loop--&gt;&gt;AS: 推送事件 turn_end
+    AL--&gt;&gt;AS: 推送事件 turn_end
 
-    Note over Loop,CP: 准备下一轮前 (第 2 轮起)
-    Loop-&gt;&gt;AS: prepareNextTurnWithContext()
+    Note over AL,CP: 准备下一轮前 (第 2 轮起)
+    AL-&gt;&gt;AS: prepareNextTurnWithContext()
     AS-&gt;&gt;CP: 检查是否超阈值 _exceedsCompactionThreshold
     alt 超过阈值
         AS-&gt;&gt;CP: _runAutoCompaction(threshold)
         CP--&gt;&gt;SM: appendCompaction() 写入压缩检查点
     end
     AS-&gt;&gt;SM: buildSessionProjection() 同步最新 Prompt 与工具集
-    AS--&gt;&gt;Loop: 返回刷新后的 context 继续下一轮
+    AS--&gt;&gt;AL: 返回刷新后的 context 继续下一轮
 
 
 
