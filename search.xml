@@ -18,4 +18,386 @@ Deploy to remote sites$ hexo deploy
 More info: Deployment
 ]]></content>
   </entry>
+  <entry>
+    <title>Pi 架构深度拆解：从会话树、Agent 主循环到扩展与 MCP/CodeMode</title>
+    <url>/2026/12/01/pi-agent-architecture/</url>
+    <content><![CDATA[Pi 是一个极简、高度可扩展的终端 AI Agent 运行时（monorepo 架构）。本文整理了从零学习 Pi 的完整脉络，涵盖核心原理、源码实现、实战踩坑以及 MCP + CodeMode 扩展生态。
+
+
+
+一、整体分层与学习路线Pi 仓库由十几个 packages/* 组成，但核心主链路只有自底向上的 3 层：
+
+
+
+层级
+包名
+核心职责
+
+
+
+模型适配层
+packages/ai
+统一多 Provider（Anthropic &#x2F; OpenAI &#x2F; Google &#x2F; Bedrock 等）流式协议、Auth 刷新、计费与半截 JSON 容错
+
+
+Agent 引擎层
+packages/agent
+纯循环引擎（agent-loop.ts），负责双层对话循环、工具并发&#x2F;串行执行与生命周期事件流
+
+
+应用外壳层
+packages/coding-agent
+将 Agent、SessionManager、压缩机制、扩展系统、Skills、System Prompt 与多端入口（TUI &#x2F; RPC &#x2F; Print &#x2F; SDK）装配在一起
+
+
+此外还有按需深入了解的外围子系统：packages/mcp（外部工具协议）、packages/codemode（QuickJS 沙箱脚本执行）、packages/tui（终端差分渲染）以及 packages/durable &#x2F; packages/chord（持久化与跨进程运行时）。
+
+二、Pi 运行时核心机制Pi 在运行时主要协调 4 件事：模型请求、工具执行、上下文组装 和 会话存储。
+
+树状会话（Session Tree）：对话消息、工具调用、模型切换、压缩摘要不是扁平数组，而是一棵树；从根到当前指针的路径称为 Active Branch，决定了下一次请求发给模型的上下文。
+五种运行模式共享内核：Interactive（终端交互）、Print（单次输出）、JSON（事件流）、RPC（stdin&#x2F;stdout JSONL 进程通信）以及 TypeScript SDK（进程内嵌入），底层共用同一套 AgentSession。
+插队与中断：
+Steering messages（引导消息）：在当前 assistant turn 结束后立刻插入，用于中途纠偏；
+Follow-up messages（后续消息）：等 agent 完成所有待办后再执行；
+Abort（中止）：停止当前 run 并把未消费的排队消息退回编辑器。
+
+
+先判信任，再加载项目资源：打开项目时先确定信任状态（ProjectTrustStore），之后才加载项目级配置、扩展、MCP 与上下文文件。
+
+
+三、树状会话与上下文重建（session-manager.ts）1. JSONL 会话树与持久化策略会话保存为 ~/.pi/agent/sessions/--&lt;path&gt;--/&lt;timestamp&gt;_&lt;session-id&gt;.jsonl（当前格式为 v3）。文件只追加、不修改旧行（append-only），每条记录通过 id 和 parentId 形成树，leafId 指向当前所在节点。
+
+
+
+flowchart LR
+    H[&quot;Header: type&#x3D;session (无 id)&quot;] -.-&gt; U1[&quot;u1: 用户提问1 (parent&#x3D;null)&quot;]
+    U1 --&gt; A1[&quot;a1: AI 回答1 (parent&#x3D;u1)&quot;]
+    A1 --&gt; U2[&quot;u2: 方案A提问 (parent&#x3D;a1)&quot;]
+    U2 --&gt; A2[&quot;a2: 方案A回答 (parent&#x3D;u2)&quot;]
+    A1 --&gt; BS[&quot;bs1: branch_summary (parent&#x3D;a1, fromId&#x3D;a2)&quot;]
+    BS --&gt; U3[&quot;u3: 方案B提问 (parent&#x3D;bs1, 当前 leafId)&quot;]
+
+
+
+SessionManager 的两个关键工程细节：
+
+延迟落盘（_persist）：新建会话时仅在内存保存配置；直到 _hasConversation() 检测到第一条 user 或 assistant 消息才创建 .jsonl 文件，避免打开即退出留下空文件。
+写入失败回滚（_appendEntry）：磁盘写入抛错时立刻 pop() 并恢复 leafId，防止内存中出现“父节点未落盘”的悬空指针。
+
+2. 四步上下文重建管线每次发请求给 LLM 前，SessionManager 按 4 个纯函数步骤将树投影为线性消息列表：
+
+
+
+flowchart TD
+    S1[&quot;1. buildSessionPath: 从 leafId 顺着 parentId 找回根节点&quot;]
+    S2[&quot;2. buildContextEntries: 找到最新 compaction, 丢弃 firstKept 之前的旧消息&quot;]
+    S3[&quot;3. buildSessionProjection: 应用 context_edit, 屏蔽或替换目标内容&quot;]
+    S4[&quot;4. buildSessionContext: 提取最新模型配置, 输出 messages 给 LLM&quot;]
+
+    S1 --&gt; S2 --&gt; S3 --&gt; S4
+
+
+
+3. context_edit 无损“屏蔽”机制如果想让模型忘掉某条已经写入文件的历史消息（例如 u2），不能直接删文件行（会破坏树链和计费统计），而是追加一条 context_edit 记录：
+&#123;&quot;type&quot;:&quot;context_edit&quot;,&quot;id&quot;:&quot;...&quot;,&quot;parentId&quot;:&quot;...&quot;,&quot;timestamp&quot;:&quot;...&quot;,&quot;targetId&quot;:&quot;u2&quot;,&quot;replacement&quot;:null&#125;
+
+
+replacement: null 时，buildSessionProjection() 会把 u2 投影为 []，模型完全看不见它；若为 &#123; content: &quot;...&quot; &#125;，则仅替换内容。
+只影响当前分支及之后：磁盘原文、UI 展示、导出、计费不变；如果 /tree 切回到 context_edit 之前的节点，u2 会恢复可见。
+3 种触发途径：
+Pi 自动恢复：上下文溢出或异常 length 截断时，_omitRecoveryAttempt() 自动屏蔽失败的 assistant 回复及其 toolResult；
+扩展草稿：在 turn_end &#x2F; agent_before_settle 钩子返回 &#123; type: &quot;context_edit&quot;, targetId, replacement: null &#125;；
+SDK &#x2F; 内部调用：sessionManager.appendContextEdit(targetId, null)。
+
+
+
+
+四、上下文压缩与分支摘要（compaction.ts &amp; branch-summarization.ts）1. 自动压缩（Compaction）切分算法当 contextTokens &gt; contextWindow - reserveTokens（默认 reserveTokens = 16384、keepRecentTokens = 20000，支持 modelOverrides）或手动执行 /compact 时，Pi 从末尾倒推累加 token 寻找合法切分点：
+
+铁律：绝不能切在 toolResult 上，必须与它的 assistant tool call 成对保留。
+Token 估算失效保护：estimateProjectedContextTokens() 会检查最后一次真实 usage 之后是否发生过 context_edit 或 compaction，若已失真则改用 chars / 4 对当前投影全量重算。
+摘要防污染：请求强制 cacheRetention: &quot;none&quot;；若被 length 截断或模型试图调工具，直接丢弃报错，防止残缺摘要进入检查点。
+
+
+
+
+flowchart TD
+    Start[&quot;从末尾倒推累加 token 达到 keepRecentTokens&quot;] --&gt; Check{&quot;切分点落在了哪里?&quot;}
+    Check --&gt;|&quot;落在 user 消息上 (正常切分)&quot;| Normal[&quot;历史消息 -&gt; 生成 1 份摘要&quot;]
+    Check --&gt;|&quot;落在 turn 中间的 assistant 上 (单轮工具调用太长)&quot;| Split[&quot;Split Turn: 拆成两段分别摘要&quot;]
+    Split --&gt; P1[&quot;更早的历史 -&gt; historySummary&quot;]
+    Split --&gt; P2[&quot;本轮前半段 (user..切分点前) -&gt; turnPrefixSummary&quot;]
+    P1 --&gt; Merge[&quot;合并为 1 条 CompactionEntry&quot;]
+    P2 --&gt; Merge
+
+
+
+2. 分支摘要（Branch Summarization）使用 /tree 从旧分支 D 切换到目标分支 F 时，将离开路径的工作总结并挂到新分支上：
+
+
+
+flowchart LR
+    A[&quot;公共祖先 A&quot;] --&gt; B[&quot;B (旧分支)&quot;]
+    B --&gt; C[&quot;C&quot;]
+    C --&gt; D[&quot;D (离开的 oldLeafId)&quot;]
+    A --&gt; E[&quot;E (新分支)&quot;]
+    E --&gt; F[&quot;F (目标 targetId)&quot;]
+    F --&gt; BS[&quot;追加 branch_summary (B+C+D的摘要)&quot;]
+
+
+
+两者共用结构化 Markdown 模板（Goal &#x2F; Constraints &amp; Preferences &#x2F; Progress &#x2F; Key Decisions &#x2F; Next Steps，压缩额外含 Critical Context），并累计追踪 &lt;read-files&gt; 与 &lt;modified-files&gt;。摘要前通过 serializeConversation() 将对话转为纯文本、剥离 thinking 块并将单条 toolResult 截断至 2000 字符。
+
+五、主循环与总调度（agent-loop.ts &amp; agent-session.ts）1. 分层解耦
+
+
+flowchart TB
+    subgraph Core[&quot;packages&#x2F;agent: agent-loop.ts (纯循环引擎)&quot;]
+        Loop[&quot;只管跑: LLM 流式输出 + 工具执行 + 双层循环&quot;]
+        Hooks[&quot;对外留 5 个钩子: prepareNextTurn &#x2F; prepareRequest &#x2F; finishTurn &#x2F; getSteering &#x2F; getFollowUp&quot;]
+        Events[&quot;对外吐事件流: agent_start &#x2F; turn_start &#x2F; message_update &#x2F; tool_execution_* &#x2F; turn_end &#x2F; agent_end&quot;]
+    end
+
+    subgraph Session[&quot;packages&#x2F;coding-agent: agent-session.ts (总编排器)&quot;]
+        Wire[&quot;把 SessionManager + Compaction + Extensions + Auth&#x2F;UI 接进上面的钩子和事件流&quot;]
+    end
+
+    Session --&gt;|&quot;注入钩子实现&quot;| Hooks
+    Events --&gt;|&quot;订阅事件并落盘&#x2F;渲染&quot;| Session
+
+
+
+2. agent-loop.ts 双层循环外层处理 followUp &#x2F; explicitContinuation，内层处理 turn &#x2F; toolCalls &#x2F; steering：
+
+
+
+flowchart TD
+    Start[&quot;开始: 读取初始 steering 消息&quot;] --&gt; Outer[&quot;外层循环 (处理 follow-up &#x2F; explicitContinuation)&quot;]
+    Outer --&gt; Inner[&quot;内层循环: 只要还有 toolCalls 或 pendingMessages&quot;]
+
+    Inner --&gt; PrepNext{&quot;不是首轮?&quot;}
+    PrepNext --&gt;|是| CallPrepNext[&quot;调用 prepareNextTurn() + 补拉 steering -&gt; emit turn_start&quot;]
+    PrepNext --&gt;|否| DeclareTools
+    CallPrepNext --&gt; DeclareTools[&quot;declareToolChanges(): 增量声明工具增删 -&gt; prepareRequest()&quot;]
+
+    DeclareTools --&gt; StreamLLM[&quot;streamAssistantResponse(): transformContext -&gt; convertToLlm -&gt; 流式推 message_update&quot;]
+    StreamLLM --&gt; ErrCheck{&quot;error 或 aborted?&quot;}
+    ErrCheck --&gt;|是| AbortExit[&quot;finishTurn() -&gt; turn_end -&gt; agent_end 退出&quot;]
+
+    ErrCheck --&gt;|否| HasTools{&quot;有 toolCalls?&quot;}
+    HasTools --&gt;|是| TruncCheck{&quot;stopReason &#x3D;&#x3D;&#x3D; length?&quot;}
+    TruncCheck --&gt;|是| FailTools[&quot;全部标失败 (防参数截断误执行)&quot;]
+    TruncCheck --&gt;|否| RunTools[&quot;并行或串行执行 executeToolCalls()&quot;]
+    FailTools --&gt; AppendRes[&quot;把 toolResult 塞回上下文&quot;]
+    RunTools --&gt; AppendRes
+    HasTools --&gt;|否| FinishTurn
+
+    AppendRes --&gt; FinishTurn[&quot;调用 finishTurn() -&gt; emit turn_end&quot;]
+    FinishTurn --&gt; EndDec{&quot;decision &#x3D;&#x3D;&#x3D; end?&quot;}
+    EndDec --&gt;|是| NormalEnd[&quot;emit agent_end 退出&quot;]
+    EndDec --&gt;|否| PollSteer[&quot;拉取 getSteeringMessages() -&gt; 回到内层循环条件&quot;]
+
+    PollSteer --&gt;|&quot;内层结束&quot;| PollFollow[&quot;拉取 getFollowUpMessages()&quot;]
+    PollFollow --&gt;|&quot;有 follow-up 或 explicitContinuation&quot;| Outer
+    PollFollow --&gt;|&quot;全空&quot;| NormalEnd
+
+
+
+3. AgentSession 与各模块的联动时序
+
+
+sequenceDiagram
+    participant User as 用户 &#x2F; prompt()
+    participant AS as AgentSession (调度器)
+    participant Loop as agent-loop (引擎)
+    participant SM as SessionManager (JSONL树)
+    participant CP as compaction.ts
+
+    User-&gt;&gt;AS: prompt(text)
+    Note over AS: 先处理 &#x2F;命令、input扩展钩子、skill展开&lt;br&#x2F;&gt;若正在流式输出则进 steer&#x2F;followUp 队列
+
+    AS-&gt;&gt;Loop: 启动 runLoop()
+    Loop-&gt;&gt;AS: prepareRequest()
+    AS-&gt;&gt;SM: buildSessionProjection() 拿规范上下文投影
+    Loop-&gt;&gt;Loop: 调 LLM 流式输出
+
+    Loop--&gt;&gt;AS: 推送事件 (message_end)
+    AS-&gt;&gt;SM: appendMessage() &#x2F; appendCustomMessageEntry() 写入树
+
+    Loop-&gt;&gt;Loop: 执行 toolCalls -&gt; toolResult
+    Loop--&gt;&gt;AS: 推送事件 (message_end)
+    AS-&gt;&gt;SM: appendMessage(toolResult) 写入树
+
+    Loop-&gt;&gt;AS: finishTurn()
+    Note over AS: 派发扩展 turn_end 钩子&lt;br&#x2F;&gt;提交扩展返回的草稿 (如 context_edit&#x2F;compaction)
+    Loop--&gt;&gt;AS: 推送事件 (turn_end)
+
+    Note over Loop,CP: 准备下一轮前 (第 2 轮起)
+    Loop-&gt;&gt;AS: prepareNextTurnWithContext()
+    AS-&gt;&gt;CP: 检查是否超阈值 (_exceedsCompactionThreshold)
+    alt 超过阈值
+        AS-&gt;&gt;CP: _runAutoCompaction(&quot;threshold&quot;)
+        CP--&gt;&gt;SM: appendCompaction() 写入压缩检查点
+    end
+    AS-&gt;&gt;SM: buildSessionProjection() + 同步最新 System Prompt&#x2F;工具集
+    AS--&gt;&gt;Loop: 返回刷新后的 context 继续下一轮
+
+
+
+4. Run 结束后的溢出恢复（_checkCompaction）
+
+
+flowchart TD
+    Check[&quot;检查最后一条 AssistantMessage&quot;] --&gt; Case{&quot;命中哪种情况?&quot;}
+
+    Case --&gt;|&quot;1. 溢出报错 或 可恢复的 length 截断 (willRetry&#x3D;true)&quot;| Attempted{&quot;本轮已恢复过一次?&quot;}
+    Attempted --&gt;|是| GiveUp[&quot;不再重试, 发 compaction_end &#x2F; session_compact_failed 报错&quot;]
+    Attempted --&gt;|否| Omit[&quot;1. _omitRecoveryAttempt(): 用 context_edit(null) 屏蔽失败的 assistant 和 toolResult&quot;]
+    Omit --&gt; Compact1[&quot;2. _runAutoCompaction(&#39;overflow&#39;, true): 压缩旧上下文&quot;]
+    Compact1 --&gt; Retry[&quot;3. 调用 agent.continue() 重新跑一轮&quot;]
+
+    Case --&gt;|&quot;2. 成功返回但 token 已超窗口 (stopReason&#x3D;stop)&quot;| Compact2[&quot;_runAutoCompaction(&#39;overflow&#39;, false): 只压缩, 不重试&quot;]
+    Case --&gt;|&quot;3. 未溢出但超过 threshold 阈值&quot;| Compact3[&quot;_runAutoCompaction(&#39;threshold&#39;, false): 只压缩, 不重试&quot;]
+
+
+
+
+六、工具、扩展系统与 SDK 实战1. 扩展加载与工具统一封装
+
+
+flowchart LR
+    Src[&quot;扩展文件 (.ts&#x2F;.js): ~&#x2F;.pi&#x2F;agent&#x2F;extensions&#x2F; 或 .pi&#x2F;extensions&#x2F;&quot;] --&gt;|&quot;jiti 动态加载 (loader.ts)&quot;| Factory[&quot;执行默认导出函数 fn(pi)&quot;]
+    Factory --&gt;|&quot;pi.registerTool &#x2F; registerCommand &#x2F; on&quot;| Reg[&quot;收集注册表: 工具 &#x2F; 命令 &#x2F; 事件回调 &#x2F; 渲染器&quot;]
+    Reg --&gt; Runner[&quot;ExtensionRunner (runner.ts): 统一管理生命周期与上下文&quot;]
+    Runner --&gt;|&quot;派发事件 &amp; 创建 ctx&quot;| AS[&quot;AgentSession&quot;]
+
+
+
+内置工具（read、bash、powershell、edit、write、grep、find、ls）与扩展注册的工具统一抽象为 ToolDefinition，再通过 wrapToolDefinition() 包装为 AgentTool。一次工具调用的完整链路如下：
+
+
+
+flowchart TD
+    S[&quot;1. emit tool_execution_start&quot;] --&gt; Prep[&quot;2. prepareToolCall(): 查工具存在 + prepareArguments + TypeBox参数校验&quot;]
+    Prep --&gt; Before[&quot;3. beforeToolCall -&gt; runner.emitToolCall(&#39;tool_call&#39;)&quot;]
+    Before --&gt;|&quot;扩展返回 block: true&quot;| Blocked[&quot;直接短路返回错误 ToolResult (可带 terminate: true)&quot;]
+    Before --&gt;|&quot;放行&quot;| Mode{&quot;批次执行模式?&quot;}
+
+    Mode --&gt;|&quot;默认并行 (Promise.all)&quot;| Exec[&quot;4. tool.execute(): 支持 onUpdate 流式推 tool_execution_update&quot;]
+    Mode --&gt;|&quot;任一工具 executionMode&#x3D;sequential&quot;| ExecSeq[&quot;4. 整批串行执行 tool.execute()&quot;]
+
+    Exec --&gt; After[&quot;5. afterToolCall -&gt; runner.emitToolResult(&#39;tool_result&#39;) + 图片尺寸归一化&quot;]
+    ExecSeq --&gt; After
+    After --&gt; End[&quot;6. emit tool_execution_end -&gt; 生成 toolResult 消息 -&gt; SessionManager 落盘&quot;]
+    Blocked --&gt; End
+
+
+
+
+整批降级串行：只要同批中任一工具声明 executionMode: &quot;sequential&quot;，整批都会串行执行；结果仍按模型发出的原始顺序写回。
+嵌套调用也走钩子：工具内部通过 ctx.executeTool() 调用其他工具时，会走 runToolCall()，同样经过 tool_call &#x2F; tool_result 拦截。
+
+2. 实战踩坑记录
+**input 钩子前缀不要用 !**：交互模式下 ! 是 Pi 内置的 Shell 快捷语法（走 user_bash 直接交给 /bin/bash），不会进入 input 钩子，改用 # 前缀即可。
+tool_result 钩子的保留与覆盖：返回 [...event.content, newBlock] 是在原结果后追加，模型仍看得到原始结果；若要彻底脱敏或替换，需去掉 ...event.content。
+turn_end 持久化状态：在 turn_end 返回 &#123; type: &quot;custom&quot;, customType, data &#125; 草稿，每轮结束都会自动写入 .jsonl（不占 LLM 上下文），配合 session_start 遍历 getBranch() 即可实现跨重启的状态恢复。
+
+3. 极简 SDK 调用示例（脱离 CLI 运行）import &#123; createAgentSession, SessionManager &#125; from &quot;@earendil-works/pi-coding-agent&quot;;const &#123; session &#125; = await createAgentSession(&#123;  sessionManager: SessionManager.inMemory(),&#125;);const unsubscribe = session.subscribe((event) =&gt; &#123;  if (event.type === &quot;message_update&quot; &amp;&amp; event.assistantMessageEvent.type === &quot;text_delta&quot;) &#123;    process.stdout.write(event.assistantMessageEvent.delta);  &#125;&#125;);try &#123;  await session.prompt(&quot;当前目录下有哪些文件？用一句话总结。&quot;);&#125; finally &#123;  unsubscribe();  session.dispose();&#125;
+
+
+七、底层模型适配与系统装配1. packages/ai：统一路由与半截 JSON 容错
+
+
+flowchart LR
+    Caller[&quot;上层: agent-loop &#x2F; compaction&quot;] --&gt;|&quot;streamSimple(model, context, opts)&quot;| Models[&quot;Models 集合 (models.ts)&quot;]
+
+    subgraph PiAI[&quot;packages&#x2F;ai 统一适配层&quot;]
+        Models --&gt; Auth[&quot;1. Auth 解析与 OAuth 自动刷新&quot;]
+        Auth --&gt; Norm[&quot;2. normalizeContext() 标准化上下文 + 注入请求头&quot;]
+        Norm --&gt; Prov[&quot;3. 路由到 Provider (providers&#x2F;: Anthropic&#x2F;OpenAI&#x2F;Google&#x2F;Bedrock...)&quot;]
+        Prov --&gt; Api[&quot;4. 映射到底层协议 (api&#x2F;: anthropic-messages &#x2F; openai-responses &#x2F; google-generative-ai...)&quot;]
+    end
+
+    Api --&gt;|&quot;翻译各家 SSE 流&quot;| Stream[&quot;统一事件流 AssistantMessageEventStream: start -&gt; text&#x2F;thinking&#x2F;toolcall_delta -&gt; done&#x2F;error&quot;]
+    Stream --&gt; Caller
+
+
+
+流式工具参数到达一半时，StreamingJsonParser（streaming-json.ts）通过线性扫描的 append() + 永不抛错的 snapshot() 向 UI 提供实时预览；流结束后再由 parseToolCallArguments() 做严格解析。
+2. System Prompt 分节拼装与 main.ts 启动流
+
+
+flowchart TD
+    Start[&quot;1. pi 启动: main.ts&quot;] --&gt; SubCmd{&quot;早期子命令?&quot;}
+    SubCmd --&gt;|&quot;install&#x2F;update&#x2F;config&#x2F;mcp&#x2F;--export&quot;| OneShot[&quot;直接执行并退出&quot;]
+    SubCmd --&gt;|&quot;正常运行&quot;| Parse[&quot;2. parseArgs() + runMigrations() + 确定运行模式 (interactive&#x2F;print&#x2F;json&#x2F;rpc)&quot;]
+
+    Parse --&gt; SM[&quot;3. 创建 SessionManager (处理 --resume&#x2F;--session 跨目录的 continue 或 fork)&quot;]
+    SM --&gt; Trust[&quot;4. 先判项目信任 (resolveProjectTrusted), 再加载 .pi&#x2F; 扩展&#x2F;Skills&#x2F;上下文文件&quot;]
+    Trust --&gt; Runtime[&quot;5. createAgentSessionRuntime(): 装配 ModelRuntime + ResourceLoader + AgentSession&quot;]
+
+    Runtime --&gt; Mode{&quot;按 appMode 分发&quot;}
+    Mode --&gt;|&quot;interactive&quot;| TUI[&quot;InteractiveMode.run(): 终端交互 UI&quot;]
+    Mode --&gt;|&quot;rpc&quot;| RPC[&quot;runRpcMode(): stdin&#x2F;stdout JSON-RPC&quot;]
+    Mode --&gt;|&quot;print &#x2F; json (或管道输入)&quot;| Print[&quot;runPrintMode(): 单次运行并输出结果&#x2F;事件流&quot;]
+
+
+
+
+Skills 渐进加载（skills.ts）：启动时只将 SKILL.md 的 name 和 description 放入 &lt;skills&gt;，模型真正需要时再用 read 工具读取全文。
+System Prompt 增量补丁（system-prompt.ts）：通过 diffSystemPromptSections() 对比变化，只把新增&#x2F;修改&#x2F;删除（null）的区块写进 SystemMessage.sections。
+
+
+八、MCP 与 CodeMode 生态Pi 把外部工具接入（packages/mcp）和沙箱脚本编排（packages/codemode）结合起来，避免大量 MCP Schema 撑爆上下文窗口。
+1. MCP 的 4 种暴露模式与连接管理
+
+
+flowchart LR
+    MCP[&quot;MCP Server (stdio 或 streamable-http, 不支持旧 SSE)&quot;] --&gt; Exp{&quot;exposure 控制暴露方式&quot;}
+
+    Exp --&gt;|&quot;codemode (默认)&quot;| CM[&quot;不声明给模型; 自动激活 codemode, 脚本用 searchTools()&#x2F;tools.xxx 调用&quot;]
+    Exp --&gt;|&quot;deferred&quot;| TS[&quot;不直接声明; 自动激活 tool_search, 模型搜到后再加载进下一轮&quot;]
+    Exp --&gt;|&quot;direct&quot;| Dir[&quot;像内置工具一样直接声明给模型 (首轮最多等 10 秒连接)&quot;]
+    Exp --&gt;|&quot;hidden&quot;| Hid[&quot;注册但不可达 (可配合 toolExposure 单独放行少数工具)&quot;]
+
+
+
+
+支持 OAuth（CIMD 或 DCR 动态注册，Token 存在 ~/.pi/agent/mcp-auth.json）及 MCP Resources（自动挂载 list_mcp_resources &#x2F; read_mcp_resource）。
+直接返回超 20 KB 的文本会被截断并存临时文件；在 codemode 脚本中则可拿到完整的 CallToolResult 自行过滤。
+
+2. CodeMode 沙箱与非对话模型
+
+
+flowchart LR
+    Model[&quot;LLM 生成纯 JS 脚本&quot;] --&gt; Sandbox[&quot;QuickJS WASM 沙箱 (256MB 内存上限, 无 fs&#x2F;网络&#x2F;定时器, 最多 2 并发 worker)&quot;]
+
+    subgraph SandboxGlobals[&quot;沙箱内只能通过注入的全局能力与外界交互&quot;]
+        G1[&quot;tools.&lt;name&gt;(args): 调内置&#x2F;MCP 工具 (走完整权限钩子)&quot;]
+        G2[&quot;searchTools() &#x2F; describeTool() &#x2F; ALL_TOOLS: 动态查工具&quot;]
+        G3[&quot;store(k, v) &#x2F; load(k): 成功后写入当前分支 custom entry 跨轮传状态&quot;]
+        G4[&quot;models.classify() &#x2F; generateImages(): 调非对话模型&quot;]
+    end
+
+    Sandbox --&gt; SandboxGlobals
+    SandboxGlobals --&gt; Out[&quot;text() &#x2F; image() &#x2F; return &#x2F; console -&gt; 仅把精简结果返回给模型&quot;]
+
+
+
+在沙箱脚本里，还可以通过 models 复用当前会话凭证调用两类非对话模型（单脚本最多 4 路并发，费用计入当前会话）：
+
+分类器（models.classify）：传入 state、可选 images 与一组结构化 questions（choice &#x2F; score &#x2F; bool），一次返回全部答案与置信度。
+生图模型（models.generateImages）：传入图文输入与 aspectRatio &#x2F; size（1K&#x2F;2K&#x2F;4K），配合 image(block) 输出并自动存为临时文件。
+
+]]></content>
+      <categories>
+        <category>pi</category>
+      </categories>
+      <tags>
+        <tag>Agent</tag>
+        <tag>TypeScript</tag>
+        <tag>MCP</tag>
+        <tag>架构设计</tag>
+      </tags>
+  </entry>
 </search>
