@@ -28,13 +28,13 @@
 <meta property="og:description" content="本篇完整记录了从 Code Mode 实操与边界辨析 出发，一路深入 **packages&#x2F;durable（持久化状态机）、packages&#x2F;chord**（跨进程对象与热重载运行时）、与 DeepSeek dsh-superagent 的架构对比，到 SQLite 断点恢复实操 以及 apps&#x2F;p3（Pi Roam）产品级插件体系 的全部核心知识点与实践记录。">
 <meta property="og:locale" content="zh_CN">
 <meta property="article:published_time" content="2026-12-03T09:45:00.000Z">
-<meta property="article:modified_time" content="2026-12-03T09:44:52.940Z">
+<meta property="article:modified_time" content="2026-12-03T09:50:30.606Z">
 <meta property="article:author" content="高鸿烨">
+<meta property="article:tag" content="架构设计">
 <meta property="article:tag" content="Durable">
 <meta property="article:tag" content="Chord">
 <meta property="article:tag" content="CodeMode">
 <meta property="article:tag" content="Pi-Roam">
-<meta property="article:tag" content="架构设计">
 <meta name="twitter:card" content="summary">
 
 
@@ -280,7 +280,7 @@
       <span class="post-meta-item-text">发表于</span>
       
 
-      <time title="创建时间：2026-12-03 17:45:00 / 修改时间：17:44:52" itemprop="dateCreated datePublished" datetime="2026-12-03T17:45:00+08:00">2026-12-03</time>
+      <time title="创建时间：2026-12-03 17:45:00 / 修改时间：17:50:30" itemprop="dateCreated datePublished" datetime="2026-12-03T17:45:00+08:00">2026-12-03</time>
     </span>
     <span class="post-meta-item">
       <span class="post-meta-item-icon">
@@ -354,7 +354,7 @@
 flowchart TB
     Harness[&quot;Harness (会话引擎): 统一调度所有原子提交与 Task 调度器&quot;] --&gt; Storage[&quot;可插拔存储: Memory &#x2F; IndexedDB &#x2F; SQLite &#x2F; JSONL &#x2F; Cloudflare DO&quot;]
 
-    subgraph State[&quot;单次原子 Commit 可同时修改 3 类状态 (要么全成功, 要么全回滚)&quot;]
+    subgraph State[&quot;单次原子 Commit&quot;]
         Conv[&quot;Conversation &amp; Entries: 不可变对话记录 (pi.user &#x2F; pi.assistant &#x2F; pi.tool-result)&quot;]
         Doc[&quot;Document (defineDoc): 伴随对话的 JSON 状态 (pi.agent &#x2F; pi.live &#x2F; pi.usage &#x2F; 自定义)&quot;]
         Task[&quot;Task: 带检查点的持久化状态机 (pi.generation -&gt; pi.tool &#x2F; sleepUntil 休眠)&quot;]
@@ -388,10 +388,10 @@ flowchart TB
     C1[&quot;Client (浏览器 &#x2F; TUI): 不可被寻址, 携带认证 Principal&quot;] &lt;--&gt;|&quot;Link (断链自动重连)&quot;| S[&quot;Server: 唯一中心节点, 负责路由中继与鉴权&quot;]
     C2[&quot;Client&quot;] &lt;--&gt;|&quot;Link&quot;| S
 
-    S &lt;--&gt;|&quot;按 hostAddress 按需拉起与路由&quot;| W1[&quot;Worker 1 (例如 Session A)&quot;]
-    S &lt;--&gt;|&quot;按 hostAddress 按需拉起与路由&quot;| W2[&quot;Worker 2 (例如 Session B)&quot;]
+    S &lt;--&gt;|&quot;按需拉起与路由&quot;| W1[&quot;Worker 1 (例如 Session A)&quot;]
+    S &lt;--&gt;|&quot;按需拉起与路由&quot;| W2[&quot;Worker 2 (例如 Session B)&quot;]
 
-    subgraph InsideHost[&quot;每个 Host 内部的对象模型&quot;]
+    subgraph InsideHost[&quot;Host 内部对象模型&quot;]
         Contract[&quot;Contract 契约: 声明 remote&#x2F;local 对象、methods、events、queries、grantable 权限&quot;]
         Obj[&quot;Object &amp; Reference: get 返回引用并保活对象, 支持 admission 准入检查&quot;]
         Store[&quot;Store &amp; Live Query: 对象自有表, 提交时自动增量刷新 self.query &#x2F; self.liveQuery&quot;]
@@ -408,7 +408,7 @@ flowchart LR
     Client[&quot;前端 &#x2F; TUI&quot;] &lt;--&gt;|&quot;Chord Link (实时订阅 Delta 增量)&quot;| Server[&quot;Server 路由中继&quot;]
     Server &lt;--&gt;|&quot;self.follow() 订阅对话与任务图&quot;| Worker
 
-    subgraph Worker[&quot;Worker 进程 (Chord Host)&quot;]
+    subgraph Worker[&quot;Worker 进程&quot;]
         HarnessObj[&quot;Harness Local Object (Chord 托管生命周期)&quot;]
         Durable[&quot;pi-durable 引擎 (对话 &#x2F; 任务状态机 &#x2F; 文档)&quot;]
         StoreStorage[&quot;StoreStorage (把 Durable 事务直接落入 Chord Store)&quot;]
@@ -427,11 +427,11 @@ flowchart LR
 <code class="mermaid">
 
 flowchart TB
-    subgraph AppLayer[&quot;上层业务编排范式 (如 dsh-superagent)&quot;]
+    subgraph AppLayer[&quot;上层业务编排&quot;]
         DSH[&quot;事件触发 (GitHub &#x2F; 飞书) -&gt; 代码降噪过滤 -&gt; Router 分诊 -&gt; 派发隔离 Worker 改代码&#x2F;提 PR&quot;]
     end
 
-    subgraph KernelLayer[&quot;底层基础设施内核 (如 pi-durable + chord)&quot;]
+    subgraph KernelLayer[&quot;底层基础设施内核&quot;]
         Dur[&quot;pi-durable: 原子 Commit &#x2F; 崩溃断点续跑 &#x2F; sleepUntil 休眠 &#x2F; Task 状态机&quot;]
         Chord[&quot;chord: 跨进程 Contract &#x2F; 断链自动重连 &#x2F; Delta 增量订阅 &#x2F; 插件原地热重载&quot;]
     end
@@ -616,14 +616,14 @@ flowchart LR
 <code class="mermaid">
 
 flowchart LR
-    subgraph Client[&quot;Client Host (无独立身份)&quot;]
+    subgraph Client[&quot;Client Host&quot;]
         Ref[&quot;notes &#x3D; await client.get(Notes, { session: &#39;S1&#39; })&quot;]
         Watch[&quot;notes.notes.watch(): 实时收 Delta 增量&quot;]
     end
 
     Link[&quot;Link (server.accept 打上 guest 身份戳)&quot;]
 
-    subgraph Server[&quot;Server Host (address: Server())&quot;]
+    subgraph Server[&quot;Server Host&quot;]
         Admit[&quot;admit(): guest 只给 notes&#x2F;count; server 给 authored&#x2F;add&quot;]
         NotesObj[&quot;Notes (remote 视图): 按 principal key 隔离实例&quot;]
         Store[&quot;NoteStore (local 共享存储): 真正存 NotesDoc&quot;]
@@ -663,13 +663,13 @@ flowchart LR
 <code class="mermaid">
 
 flowchart TB
-    subgraph App53[&quot;53-app: 完整应用脚手架 (startServer)&quot;]
+    subgraph App53[&quot;53-app 应用脚手架&quot;]
         Auth[&quot;1. HTTP + 安全鉴权 (未登录一律 401; 浏览器一次性链接 &#x2F; CLI Token 文件)&quot;]
         Dir[&quot;2. 统一数据目录 (Server Store + 用户插件目录 + 每个项目的独立 Worker 目录)&quot;]
         Router[&quot;3. Server 路由插件&quot;]
     end
 
-    subgraph W41[&quot;41-workers: 进程调度内核 (createWorkers)&quot;]
+    subgraph W41[&quot;41-workers 进程调度&quot;]
         Start[&quot;按需 fork 子进程 (第 1 次 get 时才启动)&quot;]
         Idle[&quot;用完释放 -&gt; 超过 idleMs 自动退出&quot;]
     end
@@ -717,7 +717,7 @@ flowchart TB
     Server &lt;--&gt;|&quot;按会话按需拉起独立进程&quot;| W1[&quot;worker.ts (Session 1 独立进程)&quot;]
     Server &lt;--&gt;|&quot;按会话按需拉起独立进程&quot;| W2[&quot;worker.ts (Session 2 独立进程)&quot;]
 
-    subgraph Plugins[&quot;apps&#x2F;p3&#x2F;plugins&#x2F; (一切业务皆插件, 支持 p3 apply 热更新)&quot;]
+    subgraph Plugins[&quot;p3 插件体系&quot;]
         CoreP[&quot;核心插件: harness(托管 Durable) &#x2F; sessions &#x2F; providers &#x2F; files &#x2F; terminals &#x2F; tools&quot;]
         KindP[&quot;功能插件 (如 notes &#x2F; checklist &#x2F; canvas): 同时包含 Server 存储 + Worker Agent工具 + Web UI&quot;]
     end
@@ -811,11 +811,11 @@ flowchart TB
 
     <footer class="post-footer">
           <div class="post-tags">
+              <a href="/tags/%E6%9E%B6%E6%9E%84%E8%AE%BE%E8%AE%A1/" rel="tag"># 架构设计</a>
               <a href="/tags/Durable/" rel="tag"># Durable</a>
               <a href="/tags/Chord/" rel="tag"># Chord</a>
               <a href="/tags/CodeMode/" rel="tag"># CodeMode</a>
               <a href="/tags/Pi-Roam/" rel="tag"># Pi-Roam</a>
-              <a href="/tags/%E6%9E%B6%E6%9E%84%E8%AE%BE%E8%AE%A1/" rel="tag"># 架构设计</a>
           </div>
 
         
