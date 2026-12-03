@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#222" media="(prefers-color-scheme: dark)"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"jizhuwojiaopaozong.github.io","root":"/","images":"/images","scheme":"Gemini","darkmode":true,"version":"8.29.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":false,"style":null},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":true,"color":"#222","save":"auto"},"mediumzoom":true,"pangu":true,"comments":{"style":"tabs","active":null,"storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="本篇完整记录了从 Code Mode 实操与边界辨析 出发，一路深入 **packages&#x2F;durable（持久化状态机）、packages&#x2F;chord**（跨进程对象与热重载运行时）、与 DeepSeek dsh-superagent 的架构对比，到 SQLite 断点恢复实操 以及 apps&#x2F;p3（Pi Roam）产品级插件体系 的全部核心知识点与实践记录。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Pi 进阶实战：CodeMode 边界、Durable&#x2F;Chord 内核精解与 p3 产品级插件架构">
+<meta property="og:url" content="https://jizhuwojiaopaozong.github.io/2026/12/03/pi-durable-chord-and-p3-practice/index.html">
+<meta property="og:site_name" content="Gao HongYe">
+<meta property="og:description" content="本篇完整记录了从 Code Mode 实操与边界辨析 出发，一路深入 **packages&#x2F;durable（持久化状态机）、packages&#x2F;chord**（跨进程对象与热重载运行时）、与 DeepSeek dsh-superagent 的架构对比，到 SQLite 断点恢复实操 以及 apps&#x2F;p3（Pi Roam）产品级插件体系 的全部核心知识点与实践记录。">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-12-03T09:45:00.000Z">
+<meta property="article:modified_time" content="2026-12-03T09:44:52.940Z">
+<meta property="article:author" content="高鸿烨">
+<meta property="article:tag" content="Durable">
+<meta property="article:tag" content="Chord">
+<meta property="article:tag" content="CodeMode">
+<meta property="article:tag" content="Pi-Roam">
+<meta property="article:tag" content="架构设计">
+<meta name="twitter:card" content="summary">
+
+
+<link rel="canonical" href="https://jizhuwojiaopaozong.github.io/2026/12/03/pi-durable-chord-and-p3-practice/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://jizhuwojiaopaozong.github.io/2026/12/03/pi-durable-chord-and-p3-practice/","path":"2026/12/03/pi-durable-chord-and-p3-practice/","title":"Pi 进阶实战：CodeMode 边界、Durable/Chord 内核精解与 p3 产品级插件架构"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>Pi 进阶实战：CodeMode 边界、Durable/Chord 内核精解与 p3 产品级插件架构 | Gao HongYe</title>
+  
+
+
+
+
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/next-theme-pjax/0.6.0/pjax.min.js" integrity="sha256-vxLn1tSKWD4dqbMRyv940UYw4sXgMtYcK6reefzZrao=" crossorigin="anonymous" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/medium-zoom/1.1.0/medium-zoom.min.js" integrity="sha256-ZgMyDAIYDYGxbcpJcfUnYwNevG/xi9OHKaR/8GK+jWc=" crossorigin="anonymous" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pangu/7.2.1/pangu.umd.js" integrity="sha256-kRsxecBnwG6mULFPe2E6UKnNm8XfDOuDwCOprjLZuX8=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script><script src="/js/bookmark.js" defer></script><script src="/js/pjax.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+  <script class="next-config" data-name="mermaid" type="application/json">{"enable":true,"theme":{"light":"default","dark":"dark"},"js":{"url":"/vendor/mermaid/mermaid.min.js"}}</script>
+  <script src="/js/third-party/tags/mermaid.js" defer></script>
+
+
+
+
+
+  
+  <script data-pjax async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+  
+
+  <script class="next-config" data-name="enableMath" type="application/json">false</script><script class="next-config" data-name="mathjax" type="application/json">{"enable":true,"tags":"none","display_overflow":"scroll","js":{"url":"/vendor/mathjax/es5/tex-mml-chtml.js"},"font_path":"/vendor/mathjax/es5/output/chtml/fonts/woff-v2/"}</script>
+<script src="/js/third-party/math/mathjax.js" defer></script>
+
+
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">Gao HongYe</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">ghy Blogs</p>
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%80%E3%80%81Code-Mode-%E5%AE%9E%E6%93%8D%E6%8C%87%E5%8D%97%E4%B8%8E%E6%A0%B8%E5%BF%83%E8%BE%B9%E7%95%8C%E7%AD%94%E7%96%91"><span class="nav-text">一、Code Mode 实操指南与核心边界答疑</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#1-%E5%A6%82%E4%BD%95%E5%BC%80%E5%90%AF%E5%B9%B6%E4%BD%BF%E7%94%A8-Code-Mode"><span class="nav-text">1. 如何开启并使用 Code Mode</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-%E5%B8%B8%E8%A7%81%E7%96%91%E9%97%AE%E4%B8%80%EF%BC%9A%E5%B7%A5%E5%85%B7-B-%E4%BE%9D%E8%B5%96%E5%B7%A5%E5%85%B7-A-%E7%9A%84%E7%BB%93%E6%9E%9C%EF%BC%8C%E8%BF%98%E8%83%BD%E7%94%A8-Code-Mode-%E5%90%97%EF%BC%9F"><span class="nav-text">2. 常见疑问一：工具 B 依赖工具 A 的结果，还能用 Code Mode 吗？</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#3-%E5%B8%B8%E8%A7%81%E7%96%91%E9%97%AE%E4%BA%8C%EF%BC%9A%E6%B2%A1%E6%9C%89%E5%A4%A7%E6%A8%A1%E5%9E%8B%E7%90%86%E8%A7%A3%E4%B8%AD%E9%97%B4%E8%BF%94%E5%9B%9E%EF%BC%8C%E9%80%BB%E8%BE%91%E5%A4%8D%E6%9D%82%E7%9A%84%E8%B0%83%E7%94%A8%E8%83%BD%E5%AE%8C%E6%88%90%E5%90%97%EF%BC%9F"><span class="nav-text">3. 常见疑问二：没有大模型理解中间返回，逻辑复杂的调用能完成吗？</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#4-%E5%B8%B8%E8%A7%81%E7%96%91%E9%97%AE%E4%B8%89%EF%BC%9A%E8%84%9A%E6%9C%AC%E5%86%85%E8%83%BD%E7%9B%B4%E6%8E%A5%E8%B0%83%E7%94%A8%E6%99%AE%E9%80%9A%E5%A4%A7%E6%A8%A1%E5%9E%8B%E5%90%97%EF%BC%9F"><span class="nav-text">4. 常见疑问三：脚本内能直接调用普通大模型吗？</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BA%8C%E3%80%81packages-durable-%E4%B8%8E-packages-chord-%E6%A0%B8%E5%BF%83%E6%9E%B6%E6%9E%84"><span class="nav-text">二、packages&#x2F;durable 与 packages&#x2F;chord 核心架构</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#1-packages-durable%EF%BC%9A%E5%8F%AF%E5%B4%A9%E6%BA%83%E6%81%A2%E5%A4%8D%E7%9A%84%E6%8C%81%E4%B9%85%E5%8C%96-Agent-%E8%BF%90%E8%A1%8C%E6%97%B6"><span class="nav-text">1. packages&#x2F;durable：可崩溃恢复的持久化 Agent 运行时</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-packages-chord%EF%BC%9A%E8%B7%A8%E8%BF%9B%E7%A8%8B%E5%AF%B9%E8%B1%A1%E3%80%81%E5%93%8D%E5%BA%94%E5%BC%8F%E5%AD%98%E5%82%A8%E4%B8%8E%E7%83%AD%E9%87%8D%E8%BD%BD%E8%BF%90%E8%A1%8C%E6%97%B6"><span class="nav-text">2. packages&#x2F;chord：跨进程对象、响应式存储与热重载运行时</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#3-durable-chord-%E5%A6%82%E4%BD%95%E5%90%88%E4%BD%93%E5%B7%A5%E4%BD%9C"><span class="nav-text">3. durable + chord 如何合体工作</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%89%E3%80%81%E6%9E%B6%E6%9E%84%E5%AF%B9%E6%AF%94%EF%BC%9Api-durable-chord-vs-dsh-superagent"><span class="nav-text">三、架构对比：pi-durable + chord vs dsh-superagent</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%9B%9B%E3%80%81pi-durable-chord-%E6%A0%B8%E5%BF%83%E7%A4%BA%E4%BE%8B%E9%80%90%E4%B8%80%E7%B2%BE%E8%A7%A3"><span class="nav-text">四、pi-durable &amp; chord 核心示例逐一精解</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#1-00-conversation-ts%EF%BC%9A%E6%9C%80%E7%AE%80-Session-%E4%B8%8E%E5%8E%9F%E5%AD%90-commit"><span class="nav-text">1. 00-conversation.ts：最简 Session 与原子 commit()</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-01-documents-ts%EF%BC%9A%E4%BC%B4%E9%9A%8F%E5%AF%B9%E8%AF%9D%E7%9A%84%E6%96%87%E6%A1%A3%E7%8A%B6%E6%80%81-defineDoc"><span class="nav-text">2. 01-documents.ts：伴随对话的文档状态 defineDoc</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#3-05-harness-ts%EF%BC%9AHarness-%E8%A3%85%E9%85%8D%E4%B8%8E%E4%BB%A3%E7%A0%81%E6%95%B0%E6%8D%AE%E5%88%86%E7%A6%BB"><span class="nav-text">3. 05-harness.ts：Harness 装配与代码数据分离</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#4-11-tasks-ts-12-recovery-ts%EF%BC%9A%E6%8C%81%E4%B9%85%E5%8C%96%E7%8A%B6%E6%80%81%E6%9C%BA%E3%80%81%E6%96%AD%E7%82%B9%E6%81%A2%E5%A4%8D%E4%B8%8E-memo"><span class="nav-text">4. 11-tasks.ts &amp; 12-recovery.ts：持久化状态机、断点恢复与 memo</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#5-23-child-tasks-ts%EF%BC%9A%E7%88%B6%E5%AD%90%E4%BB%BB%E5%8A%A1%E6%A0%91%EF%BC%88%E7%BB%93%E8%B4%A6%E5%88%B7-4-%E5%BC%A0%E5%8D%A1%EF%BC%89"><span class="nav-text">5. 23-child-tasks.ts：父子任务树（结账刷 4 张卡）</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#6-01-objects-ts%EF%BC%9Alocal-%E5%A5%91%E7%BA%A6%E3%80%81Facet%E3%80%81Host-%E4%B8%8E%E5%BC%95%E7%94%A8%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F"><span class="nav-text">6. 01-objects.ts：local 契约、Facet、Host 与引用生命周期</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#7-02-documents-ts-04-watches-ts%EF%BC%9A%E6%96%87%E6%A1%A3%E4%BA%8B%E5%8A%A1%E4%B8%8E%E5%93%8D%E5%BA%94%E5%BC%8F-watch"><span class="nav-text">7. 02-documents.ts &amp; 04-watches.ts：文档事务与响应式 watch</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#8-08-remote-ts-09-calls-ts%EF%BC%9A%E8%B7%A8-Host-%E7%9A%84-remote-%E5%A5%91%E7%BA%A6%E4%B8%8E%E8%B0%83%E7%94%A8"><span class="nav-text">8. 08-remote.ts &amp; 09-calls.ts：跨 Host 的 remote 契约与调用</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#9-33-reload-ts%EF%BC%9A%E4%B8%8D%E9%87%8D%E5%90%AF-Host-%E7%9A%84%E6%8F%92%E4%BB%B6%E7%83%AD%E9%87%8D%E8%BD%BD"><span class="nav-text">9. 33-reload.ts：不重启 Host 的插件热重载</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#10-41-workers-53-app%EF%BC%9A%E5%A4%9A%E8%BF%9B%E7%A8%8B-Worker-%E4%B8%8E%E5%AE%8C%E6%95%B4%E5%BA%94%E7%94%A8%E9%AA%A8%E6%9E%B6"><span class="nav-text">10. 41-workers &amp; 53-app：多进程 Worker 与完整应用骨架</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BA%94%E3%80%81SQLite-%E6%96%AD%E7%82%B9%E6%81%A2%E5%A4%8D%E5%AE%9E%E6%93%8D%E4%B8%8E-sleepUntil-%E6%B7%B1%E6%8C%96"><span class="nav-text">五、SQLite 断点恢复实操与 sleepUntil 深挖</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#1-%E5%AE%9E%E6%93%8D%E8%84%9A%E6%9C%AC%EF%BC%88openNodeSqliteStorage-defineDoc-defineTask-sleepUntil%EF%BC%89"><span class="nav-text">1. 实操脚本（openNodeSqliteStorage + defineDoc + defineTask + sleepUntil）</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-%E5%85%B3%E4%BA%8E-sleepUntil-%E7%9A%84%E4%B8%89%E4%B8%AA%E5%85%B3%E9%94%AE%E7%90%86%E8%A7%A3"><span class="nav-text">2. 关于 sleepUntil 的三个关键理解</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%85%AD%E3%80%81apps-p2-%E4%B8%8E-apps-p3%EF%BC%88Pi-Roam%EF%BC%89%E4%BA%A7%E5%93%81%E7%BA%A7%E6%8F%92%E4%BB%B6%E6%9E%B6%E6%9E%84"><span class="nav-text">六、apps&#x2F;p2 与 apps&#x2F;p3（Pi Roam）产品级插件架构</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#1-%E4%BB%A5-apps-p3-plugins-notes-%E4%B8%BA%E4%BE%8B%EF%BC%9A%E5%85%A8%E6%A0%88%E5%8A%9F%E8%83%BD%E6%8F%92%E4%BB%B6%E7%9A%84%E5%88%86%E5%B1%82"><span class="nav-text">1. 以 apps&#x2F;p3&#x2F;plugins&#x2F;notes&#x2F; 为例：全栈功能插件的分层</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-%E8%BF%90%E8%A1%8C-p3-%E4%B8%8E-notes-%E6%8F%92%E4%BB%B6%E6%B5%8B%E8%AF%95"><span class="nav-text">2. 运行 p3 与 notes 插件测试</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#3-%E6%8A%80%E6%9C%AF%E9%80%89%E5%9E%8B%E5%BB%BA%E8%AE%AE%EF%BC%9A%E5%9C%A8-p3-%E9%87%8C%E5%86%99%E6%8F%92%E4%BB%B6-vs-%E7%8B%AC%E7%AB%8B%E9%A1%B9%E7%9B%AE%E5%B5%8C%E5%85%A5"><span class="nav-text">3. 技术选型建议：在 p3 里写插件 vs 独立项目嵌入</span></a></li></ol></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="高鸿烨"
+      src="/images/avatar.jpg">
+  <p class="site-author-name" itemprop="name">高鸿烨</p>
+  <div class="site-description" itemprop="description">Gao HongYe 的个人博客</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">12</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">6</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">29</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/jizhuwojiaopaozong" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;jizhuwojiaopaozong" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:m15944834309@163.com" title="E-Mail → mailto:m15944834309@163.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+    <div class="sidebar-inner sidebar-blogroll">
+      <div class="links-of-blogroll animated">
+        <div class="links-of-blogroll-title"><i class="fa fa-globe fa-fw"></i>
+          链接
+        </div>
+        <ul class="links-of-blogroll-list">
+            <li class="links-of-blogroll-item">
+              <a href="https://github.com/jizhuwojiaopaozong" title="https:&#x2F;&#x2F;github.com&#x2F;jizhuwojiaopaozong" rel="noopener" target="_blank">Gao HongYe</a>
+            </li>
+            <li class="links-of-blogroll-item">
+              <a href="https://theme-next.js.org/" title="https:&#x2F;&#x2F;theme-next.js.org" rel="noopener" target="_blank">NexT</a>
+            </li>
+        </ul>
+      </div>
+    </div>
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://jizhuwojiaopaozong.github.io/2026/12/03/pi-durable-chord-and-p3-practice/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.jpg">
+      <meta itemprop="name" content="高鸿烨">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="Gao HongYe">
+      <meta itemprop="description" content="Gao HongYe 的个人博客">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="Pi 进阶实战：CodeMode 边界、Durable&#x2F;Chord 内核精解与 p3 产品级插件架构 | Gao HongYe">
+      <meta itemprop="description" content="">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          Pi 进阶实战：CodeMode 边界、Durable/Chord 内核精解与 p3 产品级插件架构
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+      
+
+      <time title="创建时间：2026-12-03 17:45:00 / 修改时间：17:44:52" itemprop="dateCreated datePublished" datetime="2026-12-03T17:45:00+08:00">2026-12-03</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/pi/" itemprop="url" rel="index"><span itemprop="name">pi</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="far fa-eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+</div>
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p>本篇完整记录了从 <strong>Code Mode 实操与边界辨析</strong> 出发，一路深入 **<code>packages/durable</code><strong>（持久化状态机）、</strong><code>packages/chord</code>**（跨进程对象与热重载运行时）、与 <strong>DeepSeek <code>dsh-superagent</code></strong> 的架构对比，到 <strong>SQLite 断点恢复实操</strong> 以及 <strong><code>apps/p3</code>（Pi Roam）产品级插件体系</strong> 的全部核心知识点与实践记录。</p>
+<span id="more"></span>
+
+<hr>
+<h2 id="一、Code-Mode-实操指南与核心边界答疑"><a href="#一、Code-Mode-实操指南与核心边界答疑" class="headerlink" title="一、Code Mode 实操指南与核心边界答疑"></a>一、Code Mode 实操指南与核心边界答疑</h2><h3 id="1-如何开启并使用-Code-Mode"><a href="#1-如何开启并使用-Code-Mode" class="headerlink" title="1. 如何开启并使用 Code Mode"></a>1. 如何开启并使用 Code Mode</h3><ul>
+<li><strong>命令行临时开启（推荐先这样试）</strong>：<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">./pi-test.sh --tools +codemode</span><br></pre></td></tr></table></figure>
+<code>+codemode</code> 会在保留默认工具（<code>read</code>、<code>bash</code>、<code>edit</code>、<code>write</code>）的同时激活 <code>codemode</code>。</li>
+<li><strong>配置文件长期开启</strong>：在 <code>~/.pi/agent/settings.json</code> 或 <code>&lt;project&gt;/.pi/settings.json</code> 中配置：<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;defaultTools&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="string">&quot;+codemode&quot;</span><span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;codemode&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">    <span class="attr">&quot;mode&quot;</span><span class="punctuation">:</span> <span class="string">&quot;on&quot;</span></span><br><span class="line">  <span class="punctuation">&#125;</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+<ul>
+<li><code>&quot;mode&quot;: &quot;on&quot;</code>（默认）：普通工具和 <code>codemode</code> 都可用，模型自行决定何时写脚本；</li>
+<li><code>&quot;mode&quot;: &quot;only&quot;</code>：隐藏普通工具，强制模型全部通过 <code>codemode</code> 脚本调用工具。</li>
+<li>若配置了默认 <code>exposure: &quot;codemode&quot;</code> 的 MCP Server，连接后也会自动激活。</li>
+</ul>
+</li>
+<li><strong>使用方式</strong>：直接下达多步任务即可，例如：<blockquote>
+<p><code>用 codemode 找出当前目录下最大的 5 个 .ts 文件并统计它们的行数，只把结果列表告诉我</code></p>
+</blockquote>
+</li>
+</ul>
+<h3 id="2-常见疑问一：工具-B-依赖工具-A-的结果，还能用-Code-Mode-吗？"><a href="#2-常见疑问一：工具-B-依赖工具-A-的结果，还能用-Code-Mode-吗？" class="headerlink" title="2. 常见疑问一：工具 B 依赖工具 A 的结果，还能用 Code Mode 吗？"></a>2. 常见疑问一：工具 B 依赖工具 A 的结果，还能用 Code Mode 吗？</h3><p><strong>完全可以，而且这正是它的强项。</strong></p>
+<p><code>codemode</code> 的脚本运行在 <code>async</code> 函数体内，所有 <code>tools.xxx()</code> 都是异步函数。只要依赖关系明确，直接用 <code>await</code> 串行写在同一段脚本里即可，中间结果留在脚本变量里，不需要来回传给大模型：</p>
+<figure class="highlight js"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">const</span> files = <span class="keyword">await</span> tools.<span class="title function_">find</span>(&#123; <span class="attr">pattern</span>: <span class="string">&quot;*.ts&quot;</span> &#125;);   <span class="comment">// 先调工具 A</span></span><br><span class="line"><span class="keyword">const</span> first = <span class="keyword">await</span> tools.<span class="title function_">read</span>(&#123; <span class="attr">path</span>: files[<span class="number">0</span>] &#125;);  <span class="comment">// 拿 A 的结果去调工具 B</span></span><br><span class="line"><span class="keyword">return</span> first.<span class="title function_">split</span>(<span class="string">&quot;\n&quot;</span>).<span class="property">length</span>;</span><br></pre></td></tr></table></figure>
+
+<h3 id="3-常见疑问二：没有大模型理解中间返回，逻辑复杂的调用能完成吗？"><a href="#3-常见疑问二：没有大模型理解中间返回，逻辑复杂的调用能完成吗？" class="headerlink" title="3. 常见疑问二：没有大模型理解中间返回，逻辑复杂的调用能完成吗？"></a>3. 常见疑问二：没有大模型理解中间返回，逻辑复杂的调用能完成吗？</h3><p>要区分<strong>两种“复杂”</strong>：</p>
+<ol>
+<li><strong>流程与数据处理复杂（JS 代码比大模型更稳）</strong>：条件分支、循环批处理、正则匹配、排序过滤、字段提取、并发汇总。写成 JS 脚本反而比让 LLM 一轮轮猜更确定、更省上下文。</li>
+<li><strong>语义理解复杂（必须看懂内容才能决定下一步）</strong>：工具 A 返回一段完全未知的报错或非结构化文本，写脚本时无法预先用 <code>if/else</code> 写出下一步该调谁。</li>
+</ol>
+<p>Pi 提供了两种解法：</p>
+<ul>
+<li><strong>拆成多轮 CodeMode</strong>：脚本先做信息收集与过滤浓缩并 <code>return</code> 关键摘要，<strong>主模型看完摘要完成推理后，下一轮再写第二段脚本继续执行</strong>（可用 <code>store()</code> &#x2F; <code>load()</code> 跨脚本传状态）。</li>
+<li><strong>脚本内直调分类器（<code>models.classify</code>）</strong>：如果中间需要结构化语义判断或打标（单选 <code>choice</code>、打分 <code>score</code>、布尔 <code>bool</code>），可在脚本内直接 <code>await models.classify(...)</code> 闭环，不必退回主对话。</li>
+</ul>
+<h3 id="4-常见疑问三：脚本内能直接调用普通大模型吗？"><a href="#4-常见疑问三：脚本内能直接调用普通大模型吗？" class="headerlink" title="4. 常见疑问三：脚本内能直接调用普通大模型吗？"></a>4. 常见疑问三：脚本内能直接调用普通大模型吗？</h3><p><strong>不能。</strong> 在 <code>codemode</code> 沙箱里，<code>models.getModelsOfType(&quot;chat&quot;)</code> 只能<strong>列出</strong>普通对话大模型，<strong>禁止在脚本内直接运行它们</strong>——<code>models</code> 只开放了 <code>classify()</code>（分类器）和 <code>generateImages()</code>（生图）两类非对话模型：</p>
+<ul>
+<li><strong>职责边界</strong>：<code>codemode</code> 定位是确定性的工具编排与数据过滤沙箱（且禁止嵌套启动 <code>codemode</code>），自由推理容易失控或超时。</li>
+<li><strong>可观测性与控制权</strong>：普通大模型需要流式推 UI、写入 <code>SessionManager</code> 会话树、触发扩展钩子与中断控制，这些由外层 <code>agent-loop</code> 统一管理。需要自由推理时，应将浓缩数据 <code>return</code> 给主模型，或通过扩展注册专门的 Subagent 工具。</li>
+</ul>
+<hr>
+<h2 id="二、packages-durable-与-packages-chord-核心架构"><a href="#二、packages-durable-与-packages-chord-核心架构" class="headerlink" title="二、packages/durable 与 packages/chord 核心架构"></a>二、<code>packages/durable</code> 与 <code>packages/chord</code> 核心架构</h2><h3 id="1-packages-durable：可崩溃恢复的持久化-Agent-运行时"><a href="#1-packages-durable：可崩溃恢复的持久化-Agent-运行时" class="headerlink" title="1. packages/durable：可崩溃恢复的持久化 Agent 运行时"></a>1. <code>packages/durable</code>：可崩溃恢复的持久化 Agent 运行时</h3><p><code>coding-agent</code> 是“内存先跑、事件到点追加到 JSONL”；而 <code>pi-durable</code> 面向<strong>随时可能崩溃重启、需要长周期休眠、多端要实时观察</strong>的服务端&#x2F;桌面端场景。<strong>核心铁律</strong>：任何状态变更在原子提交（<code>Commit</code>）落盘前都不会对外部可见。</p>
+<pre>
+<code class="mermaid">
+
+flowchart TB
+    Harness[&quot;Harness (会话引擎): 统一调度所有原子提交与 Task 调度器&quot;] --&gt; Storage[&quot;可插拔存储: Memory &#x2F; IndexedDB &#x2F; SQLite &#x2F; JSONL &#x2F; Cloudflare DO&quot;]
+
+    subgraph State[&quot;单次原子 Commit 可同时修改 3 类状态 (要么全成功, 要么全回滚)&quot;]
+        Conv[&quot;Conversation &amp; Entries: 不可变对话记录 (pi.user &#x2F; pi.assistant &#x2F; pi.tool-result)&quot;]
+        Doc[&quot;Document (defineDoc): 伴随对话的 JSON 状态 (pi.agent &#x2F; pi.live &#x2F; pi.usage &#x2F; 自定义)&quot;]
+        Task[&quot;Task: 带检查点的持久化状态机 (pi.generation -&gt; pi.tool &#x2F; sleepUntil 休眠)&quot;]
+    end
+
+    Harness --&gt; State
+    Sub[&quot;Submission (带 requestId 幂等防重)&quot;] --&gt;|&quot;提交输入&quot;| Harness
+    Harness --&gt;|&quot;watchTaskGraph() &#x2F; watchDoc()&quot;| UI[&quot;增量推送给上层 UI&quot;]
+</code>
+</pre>
+
+<p>一条输入在 <code>durable</code> 里的执行与崩溃恢复流：</p>
+<pre>
+<code class="mermaid">
+
+flowchart LR
+    In[&quot;submit(input, requestId)&quot;] --&gt; U[&quot;1. 原子写入 pi.user + 创建 pi.generation 任务&quot;]
+    U --&gt; Gen1[&quot;2. pi.generation 调模型 -&gt; 写入 pi.assistant (含 toolCalls)&quot;]
+    Gen1 --&gt; Tools[&quot;3. 派生 N 个 pi.tool 子任务并发执行 -&gt; 写入 pi.tool-result&quot;]
+    Tools --&gt; Gen2[&quot;4. 下一轮 pi.generation 给出最终答复 -&gt; Submission 完成&quot;]
+
+    Crash[&quot;进程中途崩溃 &#x2F; 重启&quot;] -.-&gt;|&quot;harness.resume()&quot;| Recover[&quot;从最近检查点恢复 (中断中的模型请求按失败重试)&quot;]
+</code>
+</pre>
+
+<h3 id="2-packages-chord：跨进程对象、响应式存储与热重载运行时"><a href="#2-packages-chord：跨进程对象、响应式存储与热重载运行时" class="headerlink" title="2. packages/chord：跨进程对象、响应式存储与热重载运行时"></a>2. <code>packages/chord</code>：跨进程对象、响应式存储与热重载运行时</h3><p>当系统由 <strong>多个前端（浏览器&#x2F;TUI） &lt;-&gt; 1 个中心 Server &lt;-&gt; 多个按需拉起的 Workers</strong> 组成，且要求<strong>插件热重载不重启进程</strong>时，由 <code>chord</code> 负责：</p>
+<pre>
+<code class="mermaid">
+
+flowchart TB
+    C1[&quot;Client (浏览器 &#x2F; TUI): 不可被寻址, 携带认证 Principal&quot;] &lt;--&gt;|&quot;Link (断链自动重连)&quot;| S[&quot;Server: 唯一中心节点, 负责路由中继与鉴权&quot;]
+    C2[&quot;Client&quot;] &lt;--&gt;|&quot;Link&quot;| S
+
+    S &lt;--&gt;|&quot;按 hostAddress 按需拉起与路由&quot;| W1[&quot;Worker 1 (例如 Session A)&quot;]
+    S &lt;--&gt;|&quot;按 hostAddress 按需拉起与路由&quot;| W2[&quot;Worker 2 (例如 Session B)&quot;]
+
+    subgraph InsideHost[&quot;每个 Host 内部的对象模型&quot;]
+        Contract[&quot;Contract 契约: 声明 remote&#x2F;local 对象、methods、events、queries、grantable 权限&quot;]
+        Obj[&quot;Object &amp; Reference: get 返回引用并保活对象, 支持 admission 准入检查&quot;]
+        Store[&quot;Store &amp; Live Query: 对象自有表, 提交时自动增量刷新 self.query &#x2F; self.liveQuery&quot;]
+        Reload[&quot;热重载 (Reload): 新插件代码接管, 旧未完请求排空, 宿主机不重启&quot;]
+    end
+</code>
+</pre>
+
+<h3 id="3-durable-chord-如何合体工作"><a href="#3-durable-chord-如何合体工作" class="headerlink" title="3. durable + chord 如何合体工作"></a>3. <code>durable + chord</code> 如何合体工作</h3><p>在完整应用（如 <code>apps/p3</code>）中，<code>durable</code> 跑在 <code>chord</code> 之上，共用 <code>Context</code>（取消与遥测）、<code>Delta</code>（增量差分同步）和 <code>WatchHandle</code>（响应式订阅）：</p>
+<pre>
+<code class="mermaid">
+
+flowchart LR
+    Client[&quot;前端 &#x2F; TUI&quot;] &lt;--&gt;|&quot;Chord Link (实时订阅 Delta 增量)&quot;| Server[&quot;Server 路由中继&quot;]
+    Server &lt;--&gt;|&quot;self.follow() 订阅对话与任务图&quot;| Worker
+
+    subgraph Worker[&quot;Worker 进程 (Chord Host)&quot;]
+        HarnessObj[&quot;Harness Local Object (Chord 托管生命周期)&quot;]
+        Durable[&quot;pi-durable 引擎 (对话 &#x2F; 任务状态机 &#x2F; 文档)&quot;]
+        StoreStorage[&quot;StoreStorage (把 Durable 事务直接落入 Chord Store)&quot;]
+        Reg[&quot;Chord Registries (动态读取 Models &#x2F; Envs &#x2F; Extensions)&quot;]
+
+        HarnessObj --&gt; Durable
+        Durable --&gt; StoreStorage
+        Reg --&gt;|&quot;热重载后新请求自动用新配置&quot;| Durable
+    end
+</code>
+</pre>
+
+<hr>
+<h2 id="三、架构对比：pi-durable-chord-vs-dsh-superagent"><a href="#三、架构对比：pi-durable-chord-vs-dsh-superagent" class="headerlink" title="三、架构对比：pi-durable + chord vs dsh-superagent"></a>三、架构对比：<code>pi-durable + chord</code> vs <code>dsh-superagent</code></h2><p><code>dsh-superagent</code>（DeepSeek Harness 上的 Super-Agent 原型，基于 Cordis 插件引擎，采用 Router-Worker 架构）与 <code>pi-durable + chord</code> 外观相似，但处于<strong>软件栈的不同层级</strong>：</p>
+<pre>
+<code class="mermaid">
+
+flowchart TB
+    subgraph AppLayer[&quot;上层业务编排范式 (如 dsh-superagent)&quot;]
+        DSH[&quot;事件触发 (GitHub &#x2F; 飞书) -&gt; 代码降噪过滤 -&gt; Router 分诊 -&gt; 派发隔离 Worker 改代码&#x2F;提 PR&quot;]
+    end
+
+    subgraph KernelLayer[&quot;底层基础设施内核 (如 pi-durable + chord)&quot;]
+        Dur[&quot;pi-durable: 原子 Commit &#x2F; 崩溃断点续跑 &#x2F; sleepUntil 休眠 &#x2F; Task 状态机&quot;]
+        Chord[&quot;chord: 跨进程 Contract &#x2F; 断链自动重连 &#x2F; Delta 增量订阅 &#x2F; 插件原地热重载&quot;]
+    end
+
+    AppLayer -.-&gt;|&quot;概念上类似「应用层架构 vs 底层引擎」&quot;| KernelLayer
+</code>
+</pre>
+
+<ul>
+<li><strong>相同点</strong>：上下文与状态隔离（Router&#x2F;Worker vs 多 Conversation&#x2F;子 Task&#x2F;Worker）、确定性逻辑下沉到代码（触发过滤 vs 状态机&#x2F;准入）、插件化组合与权限门禁（Observe Mode vs <code>Principal</code>&#x2F;<code>Admission</code>&#x2F;<code>grantable</code>）。</li>
+<li><strong>核心差异与优劣</strong>：</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th align="left">维度</th>
+<th align="left"><code>pi-durable</code> + <code>chord</code></th>
+<th align="left"><code>dsh-superagent</code> (on DeepSeek Harness)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>所处层级</strong></td>
+<td align="left"><strong>通用底层运行时内核</strong>（CLI、Web、桌面、Cloudflare DO）</td>
+<td align="left"><strong>面向仓库自治的上层应用范式</strong>（GitHub + 飞书 + 控制台）</td>
+</tr>
+<tr>
+<td align="left"><strong>持久化粒度</strong></td>
+<td align="left"><strong>Turn &#x2F; Tool &#x2F; Sleep 细粒度检查点</strong>：每步原子 <code>Commit</code>，崩溃精确断点续跑</td>
+<td align="left"><strong>工单与任务级状态</strong>：Router 存 Tickets&#x2F;Decisions，Worker 偏任务级沙箱</td>
+</tr>
+<tr>
+<td align="left"><strong>通信与同步</strong></td>
+<td align="left"><strong>强契约 + 增量推送</strong>：<code>Contract</code>、<code>Delta</code> 差分、<code>Live Query</code>、断链自愈</td>
+<td align="left"><strong>事件触发 + 汇报</strong>：Webhook 驱动 Router，本地面板只展示需人工介入项</td>
+</tr>
+<tr>
+<td align="left"><strong>热重载</strong></td>
+<td align="left"><strong>内核级一等公民</strong>：插件原地热替换，旧调用排空，连接不断</td>
+<td align="left">依托 Cordis 插件体系，重点不在跨端长连接原地热更新</td>
+</tr>
+<tr>
+<td align="left"><strong>优势</strong></td>
+<td align="left">极高容错与可移植性，前后端数据面统一</td>
+<td align="left">研发自治闭环直接，结构直观、快速改造成本低</td>
+</tr>
+<tr>
+<td align="left"><strong>劣势</strong></td>
+<td align="left">概念密度高、心智负担大，需自建上层业务策略</td>
+<td align="left">场景耦合较深，细粒度断点恢复较弱</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="四、pi-durable-chord-核心示例逐一精解"><a href="#四、pi-durable-chord-核心示例逐一精解" class="headerlink" title="四、pi-durable &amp; chord 核心示例逐一精解"></a>四、<code>pi-durable</code> &amp; <code>chord</code> 核心示例逐一精解</h2><p>学习这两套内核不要一上来啃 3700 多行的 <code>design.md</code>，按 <code>test/examples/</code> 里的编号脚本从源码直接运行（<code>node --conditions=source --experimental-strip-types test/examples/XX.ts</code>）最高效。</p>
+<h3 id="1-00-conversation-ts：最简-Session-与原子-commit"><a href="#1-00-conversation-ts：最简-Session-与原子-commit" class="headerlink" title="1. 00-conversation.ts：最简 Session 与原子 commit()"></a>1. <code>00-conversation.ts</code>：最简 <code>Session</code> 与原子 <code>commit()</code></h3><p><code>commit()</code> 就是向存储后端（SQLite &#x2F; JSONL &#x2F; IndexedDB &#x2F; Cloudflare DO &#x2F; Memory）做原子写入。它在 <code>session.ts</code>、<code>transaction.ts</code>、<code>writer.ts</code> 中通过<strong>“单线排队 + 事务暂存 + 批量落盘再发布”</strong>实现：</p>
+<pre>
+<code class="mermaid">
+
+flowchart LR
+    Call[&quot;调用 session.commit(fn, ctx)&quot;] --&gt; Queue[&quot;1. #enqueue() 单线排队: 同一时刻只跑一个回调&quot;]
+    Queue --&gt; Tx[&quot;2. new Transaction() -&gt; 执行 fn(tx)&quot;]
+
+    Tx --&gt;|&quot;fn 抛错&quot;| Abort[&quot;tx.settleFailure(): 丢弃暂存, 存储零改动&quot;]
+    Tx --&gt;|&quot;fn 成功&quot;| Settle[&quot;tx.settleSuccess(): 打包本次所有 writes[]&quot;]
+
+    Settle --&gt;|&quot;writes 为空&quot;| Done0[&quot;直接返回, 不写存储&quot;]
+    Settle --&gt;|&quot;有写入&quot;| Admit[&quot;3. Writer.admit(): 入队并合并为一批 batches&quot;]
+
+    Admit --&gt; Storage[&quot;4. storage.commit(batches): 存储层原子写入&quot;]
+    Storage --&gt; Publish[&quot;5. 按原顺序发布: 刷新内存缓存 + 通知 watch + resolve 返回&quot;]
+</code>
+</pre>
+
+<ul>
+<li><strong>单线排队</strong>：消灭并发写竞态，无需复杂锁冲突重试。</li>
+<li><strong>批量落盘 + 先存后见</strong>：多个排队事务攒成一批写存储，收到落盘回执后才按序更新内存缓存并通知外部，保证外部永远看不到未落盘的脏状态。</li>
+</ul>
+<h3 id="2-01-documents-ts：伴随对话的文档状态-defineDoc"><a href="#2-01-documents-ts：伴随对话的文档状态-defineDoc" class="headerlink" title="2. 01-documents.ts：伴随对话的文档状态 defineDoc"></a>2. <code>01-documents.ts</code>：伴随对话的文档状态 <code>defineDoc</code></h3><p><code>defineDoc</code> 用来把对话外的结构化状态（待办、审批、笔记等）和消息条目放在同一笔原子事务里更新，并支持按历史消息回溯（类似 <code>/tree</code>）：</p>
+<pre>
+<code class="mermaid">
+
+flowchart LR
+    C1[&quot;Commit 1: appendEntry(&#39;hello&#39;) + tx.doc(Notes).text &#x3D; &#39;after hello&#39;&quot;] --&gt; S1[&quot;存储记录: Entry1 + DeltaOp1&quot;]
+    S1 --&gt; C2[&quot;Commit 2: appendEntry(&#39;goodbye&#39;) + tx.doc(Notes).text &#x3D; &#39;after goodbye&#39;&quot;]
+    C2 --&gt; S2[&quot;存储记录: Entry2 + DeltaOp2&quot;]
+
+    S2 --&gt; R1[&quot;snapshot(): 读最新值 -&gt; &#39;after goodbye&#39;&quot;]
+    S2 --&gt; R2[&quot;snapshotAsOf(firstEntry.id): 回溯到 Commit 1 -&gt; &#39;after hello&#39;&quot;]
+</code>
+</pre>
+
+<ul>
+<li><code>tx.doc()</code> 返回的是基于 <code>track()</code> 的变更追踪代理，直接赋值就会记录增量 <code>Op</code>。</li>
+<li>配了 <code>history: &quot;rewindable&quot;</code> 和 <code>fork: &quot;asOf&quot;</code> 后，不仅能随时 <code>snapshotAsOf()</code> 读任意历史条目当时的快照，<code>fork()</code> 分叉时新分支也会自动继承分叉点的文档状态，无需自己重放。</li>
+</ul>
+<h3 id="3-05-harness-ts：Harness-装配与代码数据分离"><a href="#3-05-harness-ts：Harness-装配与代码数据分离" class="headerlink" title="3. 05-harness.ts：Harness 装配与代码数据分离"></a>3. <code>05-harness.ts</code>：<code>Harness</code> 装配与代码数据分离</h3><ul>
+<li><strong><code>Harness</code> &#x3D; <code>Session</code>（存储事务） + <code>Models</code>（大模型） + <code>Registry</code>（扩展&#x2F;工具） + 任务调度器</strong>。</li>
+<li><strong>代码与数据分离</strong>：可执行函数放在进程自己的 <code>Registry</code> 里（不存数据库）；数据库 <code>AgentDoc</code> 只存工具和扩展的<strong>名字</strong>，重启后按名字解析最新代码。</li>
+<li><strong><code>harness.root()</code> 幂等初始化</strong>：首次调用在同一原子事务中创建根对话（ID 永远是 <code>1</code>）、写入配置和 <code>init</code> 初始文档；崩溃重启后再调同一句 <code>root()</code>，会直接返回已有对话并忽略 <code>agent</code>&#x2F;<code>init</code>，绝不覆盖已有进度。</li>
+</ul>
+<h3 id="4-11-tasks-ts-12-recovery-ts：持久化状态机、断点恢复与-memo"><a href="#4-11-tasks-ts-12-recovery-ts：持久化状态机、断点恢复与-memo" class="headerlink" title="4. 11-tasks.ts &amp; 12-recovery.ts：持久化状态机、断点恢复与 memo"></a>4. <code>11-tasks.ts</code> &amp; <code>12-recovery.ts</code>：持久化状态机、断点恢复与 <code>memo</code></h3><p><code>11-tasks.ts</code> 用“支付扣款”演示 <code>defineTask</code>：先在 <code>prepare</code> 阶段把幂等扣款 <code>key</code> 存入检查点，再在 <code>charge</code> 阶段调接口；崩溃重启只重跑当前阶段且持有同一 <code>key</code> 防重复扣款。</p>
+<p><code>12-recovery.ts</code> 用 SQLite 演示 <code>Ticker</code> 数到 5 在第 2 步崩溃后的恢复：</p>
+<pre>
+<code class="mermaid">
+
+flowchart TD
+    R1[&quot;第 1 次运行 (firstRun): 打印 tick 1 -&gt; 保存 sleepUntil(n&#x3D;2)&quot;] --&gt; T2[&quot;进入 tick 2&quot;]
+    T2 --&gt; M[&quot;1. runtime.memo(&#39;printed-2&#39;, true) 记录已打印&quot;]
+    M --&gt; Print[&quot;2. console.log(&#39;tick 2&#39;)&quot;]
+    Print --&gt; Crash[&quot;3. 还没保存 n&#x3D;3 检查点, 进程突然关闭&#x2F;崩溃!&quot;]
+
+    Crash --&gt;|&quot;打开同一个 SQLite 文件&quot;| R2[&quot;第 2 次运行 (secondRun): waitForTask() &#x2F; resume()&quot;]
+    R2 --&gt; Rerun[&quot;发现停在 n&#x3D;2, 自动重跑 tick 2&quot;]
+    Rerun --&gt; CheckMemo{&quot;检查 memo(&#39;printed-2&#39;)?&quot;}
+    CheckMemo --&gt;|&quot;已存在! 跳过打印&quot;| Sleep[&quot;直接 sleepUntil(n&#x3D;3) -&gt; 4 -&gt; 5 -&gt; 完成&quot;]
+</code>
+</pre>
+
+<h3 id="5-23-child-tasks-ts：父子任务树（结账刷-4-张卡）"><a href="#5-23-child-tasks-ts：父子任务树（结账刷-4-张卡）" class="headerlink" title="5. 23-child-tasks.ts：父子任务树（结账刷 4 张卡）"></a>5. <code>23-child-tasks.ts</code>：父子任务树（结账刷 4 张卡）</h3><p>演示父任务 <code>Checkout</code> 原子派生 4 个子任务 <code>Payment</code>，并进入零内存等待（<code>status: &quot;waiting&quot;</code>）：</p>
+<pre>
+<code class="mermaid">
+
+flowchart TD
+    Root[&quot;Conversation 1&quot;] --&gt; CO[&quot;父任务 Checkout (phase: pay -&gt; waiting on 4 个子任务)&quot;]
+    CO --&gt; P1[&quot;子任务 Payment visa-1 (charge -&gt; sleepUntil -&gt; confirm)&quot;]
+    CO --&gt; P2[&quot;子任务 Payment expired-2 (过期卡直接 failed)&quot;]
+    CO --&gt; P3[&quot;子任务 Payment visa-3&quot;]
+    CO --&gt; P4[&quot;子任务 Payment visa-4&quot;]
+
+    P2 --&gt;|&quot;触发 policy: failFast&quot;| AbortOthers[&quot;自动 abort 其余 3 个子任务 -&gt; 各自执行退款&quot;]
+    AbortOthers --&gt;|&quot;全部子任务收尾后唤醒父任务&quot;| Decide[&quot;Checkout 进入 phase: decide 汇总结果&quot;]
+</code>
+</pre>
+
+<ul>
+<li><strong><code>failFast</code> 连坐取消</strong>：1 张卡失败，其余 3 张自动走 <code>abort</code> 退款，全部收尾后才唤醒父任务决定结局；</li>
+<li><strong>先子后父级联清理</strong>：外部 <code>abortTask(checkoutId)</code> 会先等所有子任务退款完成，最后才执行父任务 <code>abort</code>；</li>
+<li><strong>整棵树崩溃恢复</strong>：等待银行确认期间重启进程，重开 SQLite 后整棵树自动续跑完毕。</li>
+</ul>
+<h3 id="6-01-objects-ts：local-契约、Facet、Host-与引用生命周期"><a href="#6-01-objects-ts：local-契约、Facet、Host-与引用生命周期" class="headerlink" title="6. 01-objects.ts：local 契约、Facet、Host 与引用生命周期"></a>6. <code>01-objects.ts</code>：<code>local</code> 契约、<code>Facet</code>、<code>Host</code> 与引用生命周期</h3><p>用“编辑器主程序 + 插件”来理解：</p>
+<ul>
+<li><strong><code>Host</code></strong> &#x3D; 编辑器主程序；**<code>local</code> 契约** &#x3D; 功能说明书（带运行时 Schema 安检，传错类型直接报 <code>invalid</code>）；**<code>Facet</code>** &#x3D; 插件实现；**<code>Reference</code>** &#x3D; 打开文件拿到的句柄。</li>
+</ul>
+<pre>
+<code class="mermaid">
+
+flowchart LR
+    Load[&quot;host.load([facet])&quot;] --&gt;|&quot;params: {} (无参全局单例, 如 Clock)&quot;| Active1[&quot;加载时立刻创建, 直到 host.close 才结束&quot;]
+    Load --&gt;|&quot;params: { language } (带参对象, 如 Greeter)&quot;| Idle[&quot;加载时不创建 (省内存)&quot;]
+
+    Idle --&gt;|&quot;第 1 次 host.get(Greeter, { language: &#39;de&#39; })&quot;| Active2[&quot;首次激活德语实例 (返回引用 german)&quot;]
+    Active2 --&gt;|&quot;第 2 次 host.get(Greeter, { language: &#39;de&#39; })&quot;| Shared[&quot;共享同一个实例 (返回引用 again, 引用数&#x3D;2)&quot;]
+    Shared --&gt;|&quot;german.release() (引用数&#x3D;1)&quot;| StillAlive[&quot;实例继续存活&quot;]
+    StillAlive --&gt;|&quot;again.release() (最后一个引用释放)&quot;| Destroyed[&quot;实例立刻自动销毁 (再访问抛 released 错误)&quot;]
+</code>
+</pre>
+
+<p>它不只是“定义函数参数接口”，而是<strong>带参数隔离、同参共享与引用计数自动回收的插件服务容器</strong>。</p>
+<h3 id="7-02-documents-ts-04-watches-ts：文档事务与响应式-watch"><a href="#7-02-documents-ts-04-watches-ts：文档事务与响应式-watch" class="headerlink" title="7. 02-documents.ts &amp; 04-watches.ts：文档事务与响应式 watch"></a>7. <code>02-documents.ts</code> &amp; <code>04-watches.ts</code>：文档事务与响应式 <code>watch</code></h3><ul>
+<li><strong><code>02-documents.ts</code>（用“点外卖购物车”理解）</strong>：<code>Todos</code>（单例文档 &#x3D; 购物车）+ <code>Notes</code>（<code>keyed: true</code> 文档 &#x3D; 每道菜的独立备注便签，不写不占空间），通过 <code>self.tx</code> 在同一原子事务里修改，保证购物车与备注要么同时成功、要么一起回滚。</li>
+<li><strong><code>04-watches.ts</code>（用“直播间秒杀看板”理解）</strong>：<ol>
+<li>串行增量推送（<code>value</code> + <code>ops</code>），无需轮询；</li>
+<li><strong>慢消费者自动折叠</strong>：渲染慢时期间连续提交的更新会自动合并成最新一帧，不积压卡死；</li>
+<li><strong>派生计算报错自愈</strong>：奇数计算报错只发一次 <code>failed</code>，连接不断开，下次变回偶数时自动恢复推送；</li>
+<li><strong>自动退订</strong>：<code>cancel()</code> 或 <code>release()</code> 后自动销毁监听。</li>
+</ol>
+</li>
+</ul>
+<pre>
+<code class="mermaid">
+
+flowchart LR
+    Bump[&quot;连续 2 次 bump(): n 从 1 -&gt; 2 -&gt; 3&quot;] --&gt; Fast[&quot;普通 watch: 串行依次收到 2 帧&quot;]
+    Bump --&gt; Slow[&quot;慢 watch (处理耗时 20ms): 自动把 2 次变更折叠成 1 帧 (直接推 n&#x3D;3 + 合并 ops)&quot;]
+
+    Bump1[&quot;n &#x3D; 1 (奇数)&quot;] --&gt; Half1[&quot;half.watch(): 收到 kind&#x3D;&#39;failed&#39;, 但订阅不断开&quot;]
+    Half1 --&gt;|&quot;下次 bump(): n &#x3D; 2 (偶数)&quot;| Half2[&quot;half.watch(): 自动自愈, 推来新值 1&quot;]
+</code>
+</pre>
+
+<h3 id="8-08-remote-ts-09-calls-ts：跨-Host-的-remote-契约与调用"><a href="#8-08-remote-ts-09-calls-ts：跨-Host-的-remote-契约与调用" class="headerlink" title="8. 08-remote.ts &amp; 09-calls.ts：跨 Host 的 remote 契约与调用"></a>8. <code>08-remote.ts</code> &amp; <code>09-calls.ts</code>：跨 Host 的 <code>remote</code> 契约与调用</h3><p>以“<strong>多人协作的 Web 版 AI 编程助手</strong>（Owner 可发指令看完整日志，Guest 只能看脱敏进展）”为例：</p>
+<pre>
+<code class="mermaid">
+
+flowchart LR
+    subgraph Client[&quot;Client Host (无独立身份)&quot;]
+        Ref[&quot;notes &#x3D; await client.get(Notes, { session: &#39;S1&#39; })&quot;]
+        Watch[&quot;notes.notes.watch(): 实时收 Delta 增量&quot;]
+    end
+
+    Link[&quot;Link (server.accept 打上 guest 身份戳)&quot;]
+
+    subgraph Server[&quot;Server Host (address: Server())&quot;]
+        Admit[&quot;admit(): guest 只给 notes&#x2F;count; server 给 authored&#x2F;add&quot;]
+        NotesObj[&quot;Notes (remote 视图): 按 principal key 隔离实例&quot;]
+        Store[&quot;NoteStore (local 共享存储): 真正存 NotesDoc&quot;]
+
+        Admit --&gt; NotesObj
+        NotesObj --&gt;|&quot;self.get()&quot;| Store
+    end
+
+    Ref &lt;--&gt;|&quot;hold + 状态同步&quot;| Link
+    Link &lt;--&gt;|&quot;hold + 增量推送&quot;| Admit
+</code>
+</pre>
+
+<ul>
+<li>**<code>08-remote.ts</code>**：身份由 <code>Link</code> 盖章不可伪造；<code>grantable</code> + <code>admit</code> 自动裁剪不同身份看到的视图与方法（Guest 拿到的引用上 <code>add</code> 直接是 <code>undefined</code>）；断链后保留最后一次的值不白屏，重连自动同步。</li>
+<li>**<code>09-calls.ts</code>**：<code>bytes()</code> 支持原生二进制直传（不转 base64）、<code>PluginError</code> 结构化错误透传、调用方 <code>cancel()</code> 或 <code>release()</code> 时取消信号直接穿透 Link 触发服务端 <code>ctx.abortSignal</code>。</li>
+</ul>
+<h3 id="9-33-reload-ts：不重启-Host-的插件热重载"><a href="#9-33-reload-ts：不重启-Host-的插件热重载" class="headerlink" title="9. 33-reload.ts：不重启 Host 的插件热重载"></a>9. <code>33-reload.ts</code>：不重启 Host 的插件热重载</h3><pre>
+<code class="mermaid">
+
+flowchart LR
+    Call[&quot;host.reload(新插件列表)&quot;] --&gt; Stage[&quot;1. Staging 预演: 试跑新 setup 与工厂函数 (不激活)&quot;]
+    Stage --&gt;|&quot;某插件抛错&quot;| Rollback[&quot;仅该插件失败, 继续跑旧代码, 其他一切不变&quot;]
+    Stage --&gt;|&quot;预演通过&quot;| Swap[&quot;2. 原子切换注册表, 没变的插件原封不动跳过&quot;]
+
+    Swap --&gt; Drain[&quot;3. 旧实例排空: 在途调用在旧代码上跑完 + 关闭旧原生资源 (self.open)&quot;]
+    Drain --&gt; Queue[&quot;4. 新来的调用在门口等待 -&gt; 新实例就绪后用新代码执行 (文档数据保留)&quot;]
+</code>
+</pre>
+
+<ul>
+<li>新代码有语法&#x2F;工厂报错，Staging 拦截并继续跑旧版本；</li>
+<li>升级插件时，正在跑的旧调用在旧代码上安全跑完，新调用排队等新代码，底层文档完整保留；</li>
+<li>带 <code>self.open()</code> 原生句柄的插件等旧调用排空后优雅关闭再重开；临时下线又加回的插件，原有引用会自动自愈重连。</li>
+</ul>
+<h3 id="10-41-workers-53-app：多进程-Worker-与完整应用骨架"><a href="#10-41-workers-53-app：多进程-Worker-与完整应用骨架" class="headerlink" title="10. 41-workers &amp; 53-app：多进程 Worker 与完整应用骨架"></a>10. <code>41-workers</code> &amp; <code>53-app</code>：多进程 Worker 与完整应用骨架</h3><pre>
+<code class="mermaid">
+
+flowchart TB
+    subgraph App53[&quot;53-app: 完整应用脚手架 (startServer)&quot;]
+        Auth[&quot;1. HTTP + 安全鉴权 (未登录一律 401; 浏览器一次性链接 &#x2F; CLI Token 文件)&quot;]
+        Dir[&quot;2. 统一数据目录 (Server Store + 用户插件目录 + 每个项目的独立 Worker 目录)&quot;]
+        Router[&quot;3. Server 路由插件&quot;]
+    end
+
+    subgraph W41[&quot;41-workers: 进程调度内核 (createWorkers)&quot;]
+        Start[&quot;按需 fork 子进程 (第 1 次 get 时才启动)&quot;]
+        Idle[&quot;用完释放 -&gt; 超过 idleMs 自动退出&quot;]
+    end
+
+    Auth --&gt; Router --&gt; Start
+    Start &lt;--&gt;|&quot;不同 session&#x2F;project 各自独立进程 + 独立 Store&quot;| Idle
+</code>
+</pre>
+
+<ul>
+<li>**<code>41-workers</code>**：启动零子进程，首次访问某会话时 <code>fork</code> 独立进程，空闲超时自动退出回收内存。</li>
+<li>**<code>53-app</code>**：直接提供默认全拒（401）的 HTTP 服务、浏览器一次性 <code>ownerLink</code>（Token 放 <code>#</code> 后防进日志）、本机 <code>0600</code> 权限 CLI Token 文件、按项目隔离的 Worker 数据目录，以及严格按序优雅退出。</li>
+</ul>
+<hr>
+<h2 id="五、SQLite-断点恢复实操与-sleepUntil-深挖"><a href="#五、SQLite-断点恢复实操与-sleepUntil-深挖" class="headerlink" title="五、SQLite 断点恢复实操与 sleepUntil 深挖"></a>五、SQLite 断点恢复实操与 <code>sleepUntil</code> 深挖</h2><h3 id="1-实操脚本（openNodeSqliteStorage-defineDoc-defineTask-sleepUntil）"><a href="#1-实操脚本（openNodeSqliteStorage-defineDoc-defineTask-sleepUntil）" class="headerlink" title="1. 实操脚本（openNodeSqliteStorage + defineDoc + defineTask + sleepUntil）"></a>1. 实操脚本（<code>openNodeSqliteStorage</code> + <code>defineDoc</code> + <code>defineTask</code> + <code>sleepUntil</code>）</h3><p>实际编写并运行通过的验证脚本（保存在 <code>durable-sleep-demo.ts</code>）：</p>
+<figure class="highlight ts"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> &#123; <span class="variable constant_">BACKGROUND_CONTEXT</span> &#125; <span class="keyword">from</span> <span class="string">&quot;/Users/a58/Desktop/record/work/pi/packages/chord/dist/context/index.js&quot;</span>;</span><br><span class="line"><span class="keyword">import</span> &#123; createModels &#125; <span class="keyword">from</span> <span class="string">&quot;/Users/a58/Desktop/record/work/pi/packages/ai/dist/models.js&quot;</span>;</span><br><span class="line"><span class="keyword">import</span> &#123;</span><br><span class="line">	createRegistry,</span><br><span class="line">	defineDoc,</span><br><span class="line">	defineExtension,</span><br><span class="line">	defineTask,</span><br><span class="line">	<span class="title class_">Harness</span>,</span><br><span class="line">	<span class="keyword">type</span> <span class="title class_">TaskId</span>,</span><br><span class="line">&#125; <span class="keyword">from</span> <span class="string">&quot;/Users/a58/Desktop/record/work/pi/packages/durable/dist/index.js&quot;</span>;</span><br><span class="line"><span class="keyword">import</span> &#123; openNodeSqliteStorage &#125; <span class="keyword">from</span> <span class="string">&quot;/Users/a58/Desktop/record/work/pi/packages/durable/dist/storage/sqlite/node.js&quot;</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> context = <span class="variable constant_">BACKGROUND_CONTEXT</span>;</span><br><span class="line"><span class="keyword">const</span> dbPath = <span class="string">&quot;/tmp/pi-durable-test.sqlite&quot;</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> <span class="title class_">DemoState</span> = defineDoc&lt;&#123; <span class="attr">taskId</span>: <span class="title class_">TaskId</span>&lt;<span class="built_in">string</span>&gt; | <span class="literal">null</span> &#125;&gt;(&#123;</span><br><span class="line">	<span class="attr">kind</span>: <span class="string">&quot;demo.state&quot;</span>,</span><br><span class="line">	<span class="attr">version</span>: <span class="number">1</span>,</span><br><span class="line">	<span class="attr">scope</span>: <span class="string">&quot;conversation&quot;</span>,</span><br><span class="line">	<span class="attr">history</span>: <span class="string">&quot;latest&quot;</span>,</span><br><span class="line">	<span class="attr">fork</span>: <span class="string">&quot;initial&quot;</span>,</span><br><span class="line">	<span class="attr">checkpointWhen</span>: <span class="function">() =&gt;</span> <span class="literal">false</span>,</span><br><span class="line">	<span class="attr">initial</span>: <span class="function">() =&gt;</span> (&#123; <span class="attr">taskId</span>: <span class="literal">null</span> &#125;),</span><br><span class="line">&#125;);</span><br><span class="line"></span><br><span class="line"><span class="keyword">type</span> <span class="title class_">DemoCheckpoint</span> = &#123; <span class="attr">phase</span>: <span class="string">&quot;step1&quot;</span> &#125; | &#123; <span class="attr">phase</span>: <span class="string">&quot;step2&quot;</span>; <span class="attr">startedAt</span>: <span class="built_in">number</span> &#125;;</span><br><span class="line"><span class="keyword">const</span> <span class="title class_">SleepDemoTask</span> = defineTask&lt;&#123; <span class="attr">label</span>: <span class="built_in">string</span> &#125;, <span class="title class_">DemoCheckpoint</span>, <span class="built_in">string</span>&gt;(&#123;</span><br><span class="line">	<span class="attr">name</span>: <span class="string">&quot;demo.sleep-task&quot;</span>,</span><br><span class="line">	<span class="attr">version</span>: <span class="number">1</span>,</span><br><span class="line">	<span class="attr">initial</span>: <span class="function">() =&gt;</span> (&#123; <span class="attr">phase</span>: <span class="string">&quot;step1&quot;</span> &#125;),</span><br><span class="line">	<span class="attr">phases</span>: &#123;</span><br><span class="line">		<span class="attr">step1</span>: <span class="title function_">async</span> (task, runtime, taskCtx) =&gt; &#123;</span><br><span class="line">			<span class="keyword">const</span> now = runtime.<span class="title function_">now</span>();</span><br><span class="line">			<span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">`[step1] 开始执行 (<span class="subst">$&#123;task.input.label&#125;</span>)，准备休眠 5 秒...`</span>);</span><br><span class="line">			<span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">&quot;[step1] 现在可以按 Ctrl+C 杀掉进程，等 5 秒后再重新运行本脚本！&quot;</span>);</span><br><span class="line">			<span class="keyword">await</span> runtime.<span class="title function_">sleepUntil</span>(now + <span class="number">5_000</span>, &#123; <span class="attr">phase</span>: <span class="string">&quot;step2&quot;</span>, <span class="attr">startedAt</span>: now &#125;, taskCtx);</span><br><span class="line">		&#125;,</span><br><span class="line">		<span class="attr">step2</span>: <span class="title function_">async</span> (task, runtime, taskCtx) =&gt; &#123;</span><br><span class="line">			<span class="keyword">const</span> elapsed = ((runtime.<span class="title function_">now</span>() - task.<span class="property">state</span>.<span class="property">checkpoint</span>.<span class="property">startedAt</span>) / <span class="number">1000</span>).<span class="title function_">toFixed</span>(<span class="number">1</span>);</span><br><span class="line">			<span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">`[step2] 从断点唤醒！距离 step1 已过去 <span class="subst">$&#123;elapsed&#125;</span> 秒，收尾完成。`</span>);</span><br><span class="line">			<span class="keyword">await</span> runtime.<span class="title function_">commit</span>(</span><br><span class="line">				<span class="function">() =&gt;</span> (&#123; <span class="attr">status</span>: <span class="string">&quot;terminal&quot;</span>, <span class="attr">outcome</span>: &#123; <span class="attr">status</span>: <span class="string">&quot;completed&quot;</span>, <span class="attr">result</span>: <span class="string">`done in <span class="subst">$&#123;elapsed&#125;</span>s`</span> &#125; &#125;),</span><br><span class="line">				taskCtx,</span><br><span class="line">			);</span><br><span class="line">		&#125;,</span><br><span class="line">	&#125;,</span><br><span class="line">	<span class="attr">abort</span>: <span class="title function_">async</span> (_task, runtime, taskCtx) =&gt; &#123;</span><br><span class="line">		<span class="keyword">await</span> runtime.<span class="title function_">commit</span>(<span class="function">() =&gt;</span> (&#123; <span class="attr">status</span>: <span class="string">&quot;terminal&quot;</span>, <span class="attr">outcome</span>: &#123; <span class="attr">status</span>: <span class="string">&quot;aborted&quot;</span> &#125; &#125;), taskCtx);</span><br><span class="line">	&#125;,</span><br><span class="line">&#125;);</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> registry = <span class="title function_">createRegistry</span>();</span><br><span class="line">registry.<span class="title function_">install</span>(<span class="title function_">defineExtension</span>(&#123; <span class="attr">name</span>: <span class="string">&quot;demo&quot;</span>, <span class="attr">tasks</span>: [<span class="title class_">SleepDemoTask</span>] &#125;));</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> harness = <span class="keyword">await</span> <span class="title class_">Harness</span>.<span class="title function_">open</span>(<span class="keyword">await</span> <span class="title function_">openNodeSqliteStorage</span>(dbPath), &#123; <span class="attr">models</span>: <span class="title function_">createModels</span>(), registry &#125;, context);</span><br><span class="line"><span class="keyword">const</span> root = <span class="keyword">await</span> harness.<span class="title function_">root</span>(context);</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> state = <span class="keyword">await</span> harness.<span class="title function_">snapshot</span>(<span class="title class_">DemoState</span>, root.<span class="property">id</span>, context);</span><br><span class="line"><span class="keyword">let</span> taskId = state?.<span class="property">taskId</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">if</span> (taskId) &#123;</span><br><span class="line">	<span class="keyword">const</span> saved = <span class="keyword">await</span> harness.<span class="title function_">getTask</span>(taskId, context);</span><br><span class="line">	<span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">`[恢复] 发现上次任务 <span class="subst">$&#123;taskId&#125;</span>，当前状态:`</span>, saved?.<span class="property">state</span>);</span><br><span class="line">	<span class="keyword">if</span> (saved &amp;&amp; saved.<span class="property">state</span>.<span class="property">status</span> !== <span class="string">&quot;terminal&quot;</span>) &#123;</span><br><span class="line">		harness.<span class="title function_">resume</span>();</span><br><span class="line">		<span class="keyword">const</span> finished = <span class="keyword">await</span> harness.<span class="title function_">waitForTask</span>(taskId, context);</span><br><span class="line">		<span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">&quot;[结果]&quot;</span>, finished.<span class="property">state</span>.<span class="property">outcome</span>);</span><br><span class="line">		<span class="keyword">await</span> harness.<span class="title function_">close</span>(context);</span><br><span class="line">		process.<span class="title function_">exit</span>(<span class="number">0</span>);</span><br><span class="line">	&#125;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line">taskId = <span class="keyword">await</span> root.<span class="title function_">commit</span>(<span class="title function_">async</span> (tx) =&gt; &#123;</span><br><span class="line">	<span class="keyword">const</span> id = <span class="keyword">await</span> tx.<span class="title function_">createTask</span>(<span class="title class_">SleepDemoTask</span>, &#123; <span class="attr">label</span>: <span class="string">&quot;断点恢复实操&quot;</span> &#125;, &#123; <span class="attr">ownership</span>: &#123; <span class="attr">kind</span>: <span class="string">&quot;conversation&quot;</span> &#125; &#125;);</span><br><span class="line">	(<span class="keyword">await</span> tx.<span class="title function_">doc</span>(<span class="title class_">DemoState</span>, root.<span class="property">id</span>)).<span class="property">taskId</span> = id;</span><br><span class="line">	<span class="keyword">return</span> id;</span><br><span class="line">&#125;, context);</span><br><span class="line"></span><br><span class="line"><span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">`[启动] 创建新任务 <span class="subst">$&#123;taskId&#125;</span>，开始执行...`</span>);</span><br><span class="line">harness.<span class="title function_">resume</span>();</span><br><span class="line"><span class="keyword">const</span> finished = <span class="keyword">await</span> harness.<span class="title function_">waitForTask</span>(taskId, context);</span><br><span class="line"><span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">&quot;[结果]&quot;</span>, finished.<span class="property">state</span>.<span class="property">outcome</span>);</span><br><span class="line"><span class="keyword">await</span> harness.<span class="title function_">close</span>(context);</span><br></pre></td></tr></table></figure>
+
+<p>实测输出：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">[启动] 创建新任务 7，开始执行...</span><br><span class="line">[step1] 开始执行 (断点恢复实操)，准备休眠 5 秒...</span><br><span class="line">[step1] 现在可以按 Ctrl+C 杀掉进程，等 5 秒后再重新运行本脚本！</span><br><span class="line">[step2] 从断点唤醒！距离 step1 已过去 5.0 秒，收尾完成。</span><br><span class="line">[结果] &#123; status: &#x27;completed&#x27;, result: &#x27;done in 5.0s&#x27; &#125;</span><br></pre></td></tr></table></figure>
+
+<h3 id="2-关于-sleepUntil-的三个关键理解"><a href="#2-关于-sleepUntil-的三个关键理解" class="headerlink" title="2. 关于 sleepUntil 的三个关键理解"></a>2. 关于 <code>sleepUntil</code> 的三个关键理解</h3><ol>
+<li><strong>为什么不用等满 5 秒也能立刻重新运行？</strong><br><code>sleepUntil(now + 5_000)</code> 存入 SQLite 的是一个<strong>绝对时间戳</strong>。哪怕第 1 秒就重启，脚本也不会报错，而是安静等满剩下的 4 秒再执行 <code>step2</code>；如果第 10 秒或几天后才重启，一启动就会立刻补跑 <code>step2</code>。</li>
+<li><strong>实际项目里设多少秒合适？</strong><ul>
+<li>API 限流&#x2F;瞬时错误重试：<code>1s ~ 30s</code>（指数退避）；</li>
+<li>轮询外部异步任务（如 CI 构建）：<code>5s ~ 60s</code>（有 Webhook 则优先用 <code>signals</code>）；</li>
+<li>人工审批超时&#x2F;定时提醒：几分钟到几天（需常驻服务或 Cloudflare DO Alarm 唤醒）。</li>
+</ul>
+</li>
+<li><strong>为什么必须有 <code>sleepUntil</code>（不能用 <code>setTimeout</code>）？</strong><ul>
+<li><code>setTimeout</code> 只是“让内存里的代码暂停”：服务器一重启发版就丢单、1 万个等待任务就占 1 万份调用栈内存、Serverless 环境直接禁止长等；</li>
+<li><code>sleepUntil</code> 则是<strong>把“未来的闹钟”刻进数据库里</strong>，函数立刻退出释放全部内存，跨越重启与发版，且可配合 <code>signals</code> 提前唤醒。</li>
+</ul>
+</li>
+</ol>
+<hr>
+<h2 id="六、apps-p2-与-apps-p3（Pi-Roam）产品级插件架构"><a href="#六、apps-p2-与-apps-p3（Pi-Roam）产品级插件架构" class="headerlink" title="六、apps/p2 与 apps/p3（Pi Roam）产品级插件架构"></a>六、<code>apps/p2</code> 与 <code>apps/p3</code>（Pi Roam）产品级插件架构</h2><p>Pi 团队用 <code>durable</code> + <code>chord</code> 搭出的真实产品：<code>apps/p2</code>（Pi Mobile，实验原型，可 <code>npm start</code> 启动完整聊天 Web UI）和 <strong><code>apps/p3</code>（Pi Roam，基于 Chord v2 + Durable 构建的继任者）</strong>。</p>
+<pre>
+<code class="mermaid">
+
+flowchart TB
+    CLI[&quot;bin.ts (p3 命令): p3 &#x2F; status &#x2F; stop &#x2F; apply 热部署&quot;] --&gt;|&quot;通过 server.sock 本地通信&quot;| Sup[&quot;supervisor.ts: 守护进程, 崩溃自动拉起&quot;]
+    Sup --&gt; Server[&quot;server.ts (唯一 Server Host)&quot;]
+    Browser[&quot;浏览器前端 (React)&quot;] &lt;--&gt;|&quot;一次性 Owner Link 登录 + Chord Link&quot;| Server
+
+    Server &lt;--&gt;|&quot;按会话按需拉起独立进程&quot;| W1[&quot;worker.ts (Session 1 独立进程)&quot;]
+    Server &lt;--&gt;|&quot;按会话按需拉起独立进程&quot;| W2[&quot;worker.ts (Session 2 独立进程)&quot;]
+
+    subgraph Plugins[&quot;apps&#x2F;p3&#x2F;plugins&#x2F; (一切业务皆插件, 支持 p3 apply 热更新)&quot;]
+        CoreP[&quot;核心插件: harness(托管 Durable) &#x2F; sessions &#x2F; providers &#x2F; files &#x2F; terminals &#x2F; tools&quot;]
+        KindP[&quot;功能插件 (如 notes &#x2F; checklist &#x2F; canvas): 同时包含 Server 存储 + Worker Agent工具 + Web UI&quot;]
+    end
+
+    Server --- Plugins
+    W1 --- Plugins
+</code>
+</pre>
+
+<h3 id="1-以-apps-p3-plugins-notes-为例：全栈功能插件的分层"><a href="#1-以-apps-p3-plugins-notes-为例：全栈功能插件的分层" class="headerlink" title="1. 以 apps/p3/plugins/notes/ 为例：全栈功能插件的分层"></a>1. 以 <code>apps/p3/plugins/notes/</code> 为例：全栈功能插件的分层</h3><p><code>notes/</code> 既是 <code>p3</code> 内置的真实“笔记”插件（带完整测试），也是团队开发新插件的参考样板：</p>
+<table>
+<thead>
+<tr>
+<th align="left">文件</th>
+<th align="left">对应内核机制</th>
+<th align="left">在产品里的作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong><code>kind.ts</code></strong></td>
+<td align="left">Chord <code>Contract</code> + <code>grantable</code></td>
+<td align="left">声明 <code>Notes</code> 的数据结构、方法与授权标记</td>
+</tr>
+<tr>
+<td align="left"><strong><code>store.ts</code></strong></td>
+<td align="left">Chord <code>Store</code> 建表与迁移</td>
+<td align="left">定义持久化表结构与版本迁移</td>
+</tr>
+<tr>
+<td align="left"><strong><code>server.ts</code></strong></td>
+<td align="left">Chord <code>Server Facet</code> + <code>List</code></td>
+<td align="left">在 Server 上提供读写与 50 条分页列表服务</td>
+</tr>
+<tr>
+<td align="left"><strong><code>worker.ts</code></strong></td>
+<td align="left"><code>pi-durable</code> <code>Harness</code> 工具</td>
+<td align="left">给 Session Worker 里的 AI Agent 注册 <code>notes_write</code> 等工具</td>
+</tr>
+<tr>
+<td align="left"><strong><code>web.tsx</code> &#x2F; <code>notes-view.tsx</code></strong></td>
+<td align="left">Chord <code>Watch</code> + React</td>
+<td align="left">前端实时订阅变化并渲染界面，支持 <code>p3 apply</code> 热更新</td>
+</tr>
+</tbody></table>
+<h3 id="2-运行-p3-与-notes-插件测试"><a href="#2-运行-p3-与-notes-插件测试" class="headerlink" title="2. 运行 p3 与 notes 插件测试"></a>2. 运行 <code>p3</code> 与 <code>notes</code> 插件测试</h3><p>在 <code>apps/p3</code> 目录运行 <code>notes</code> 自带测试（Node v26.13.1）：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">cd</span> /Users/a58/Desktop/record/work/pi/apps/p3</span><br><span class="line">node --conditions=<span class="built_in">source</span> --disable-warning=ExperimentalWarning --<span class="built_in">test</span> <span class="string">&quot;plugins/notes/test/*.test.ts&quot;</span></span><br></pre></td></tr></table></figure>
+
+<p>实测结果：<strong>11 个测试套件、34 条用例全部通过（耗时 3.3 秒）</strong>，完整覆盖了：</p>
+<ul>
+<li><code>the notes end to end</code>：拉起真实 Server&#x2F;Worker，写笔记实时同步且跨插件 <code>reload</code> 不中断；</li>
+<li><code>who may do what in a notebook</code>：<code>admit</code> + <code>grantable</code> 实时权限生效与收回；</li>
+<li><code>a notebook&#39;s pages</code> &amp; <code>order</code>：各自独立的 50 条游标分页、热重载保进度、排序实时翻转；</li>
+<li><code>the cost of a notebook&#39;s read</code> &amp; <code>a released notebook</code>：性能成本守卫与引用释放后的 GC 回收；</li>
+<li><code>the notes kind&#39;s harness part</code>：AI 工具随权限动态显隐与越权拒绝。</li>
+</ul>
+<h3 id="3-技术选型建议：在-p3-里写插件-vs-独立项目嵌入"><a href="#3-技术选型建议：在-p3-里写插件-vs-独立项目嵌入" class="headerlink" title="3. 技术选型建议：在 p3 里写插件 vs 独立项目嵌入"></a>3. 技术选型建议：在 <code>p3</code> 里写插件 vs 独立项目嵌入</h3><table>
+<thead>
+<tr>
+<th align="left">维度</th>
+<th align="left">在 <code>p3</code> 里开发插件</th>
+<th align="left">独立项目引入 <code>durable + chord</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>基础设施成本</strong></td>
+<td align="left"><strong>极低</strong>：守护进程、Worker 隔离、Socket、模型&#x2F;文件&#x2F;终端插件、<code>p3 apply</code> 全现成</td>
+<td align="left"><strong>较高</strong>：需自建入口装配、登录鉴权、设置与 UI 壳子</td>
+</tr>
+<tr>
+<td align="left"><strong>架构自由度</strong></td>
+<td align="left">**受限于 <code>p3</code>**：强绑定单人本地常驻（Node &gt;&#x3D; 26.3.1、仅限 POSIX）</td>
+<td align="left"><strong>完全自由</strong>：可做多租户、可跑在浏览器 IndexedDB &#x2F; Cloudflare DO</td>
+</tr>
+<tr>
+<td align="left"><strong>复杂度裁剪</strong></td>
+<td align="left">必须遵循 <code>p3</code> 的 <code>Kind</code> 规范与 Chord 全家桶</td>
+<td align="left"><strong>可按需裁剪</strong>：单机可只引 <code>pi-durable</code> + <code>pi-ai</code>，不必上 <code>chord</code></td>
+</tr>
+<tr>
+<td align="left"><strong>适用选择</strong></td>
+<td align="left">给个人本地 AI 工作台快速扩展功能</td>
+<td align="left">面向团队或商业化落地独立产品</td>
+</tr>
+</tbody></table>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="post-tags">
+              <a href="/tags/Durable/" rel="tag"># Durable</a>
+              <a href="/tags/Chord/" rel="tag"># Chord</a>
+              <a href="/tags/CodeMode/" rel="tag"># CodeMode</a>
+              <a href="/tags/Pi-Roam/" rel="tag"># Pi-Roam</a>
+              <a href="/tags/%E6%9E%B6%E6%9E%84%E8%AE%BE%E8%AE%A1/" rel="tag"># 架构设计</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/12/01/pi-codemode-deep-dive/" rel="prev" title="Code Mode 技术深解：从上下文痛点到 Pi &#x2F; Claude Code &#x2F; Codex &#x2F; OpenCode 的沙箱实现">
+                  <i class="fa fa-angle-left"></i> Code Mode 技术深解：从上下文痛点到 Pi / Claude Code / Codex / OpenCode 的沙箱实现
+                </a>
+            </div>
+            <div class="post-nav-item">
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">高鸿烨</span>
+  </div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="fa fa-user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="fa fa-eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+  <div class="powered-by">由 <a href="https://hexo.io/" rel="noopener" target="_blank">Hexo</a> & <a href="https://theme-next.js.org/" rel="noopener" target="_blank">NexT.Gemini</a> 强力驱动
+  </div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <a role="button" class="book-mark-link book-mark-link-fixed"></a>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+<script>
+// 点击页面任意处，随机切换到另一张背景（不会连续两张相同）
+// 背景通过 CSS 变量 --site-bg 挂在 body::before 固定层上（见 styles.styl）
+(function () {
+  var bgs = [
+    '/images/bg/bg-1.svg',
+    '/images/bg/bg-2.svg',
+    '/images/bg/bg-3.svg',
+    '/images/bg/bg-4.svg',
+    '/images/bg/bg-5.svg',
+    '/images/bg/bg-6.svg'
+  ];
+  var current = 0;
+  // 预加载，避免首次点击时闪白
+  bgs.forEach(function (u) { var img = new Image(); img.src = u; });
+  document.addEventListener('click', function () {
+    var next;
+    do { next = Math.floor(Math.random() * bgs.length); } while (next === current);
+    current = next;
+    document.documentElement.style.setProperty('--site-bg', 'url(' + bgs[current] + ')');
+  });
+})();
+</script>
+
+</body>
+</html>
